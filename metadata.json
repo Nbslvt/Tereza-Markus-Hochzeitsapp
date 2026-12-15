@@ -1,0 +1,6 @@
+{
+  "name": "Tereza & Markus — Hochzeitsapp",
+  "description": "Digitale Hochzeitseinladung mit Tagesablauf, Location-Infos, RSVP-Rückmeldung, Gästebuch und Planungsbereich für das Brautpaar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

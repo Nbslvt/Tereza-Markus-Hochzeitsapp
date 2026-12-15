@@ -1,0 +1,524 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'lechthaler100@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidWeddingConfig(data) {
+      return data.keys().hasAll([
+        'coupleNames',
+        'weddingDateIso',
+        'rsvpDeadline',
+        'venueName',
+        'venueCity',
+        'venueAddress',
+        'dressCode',
+        'storyTitle',
+        'storyText',
+        'registryText',
+        'updatedAt',
+        'updatedBy'
+      ]) &&
+      data.keys().hasOnly([
+        'coupleNames',
+        'weddingDateIso',
+        'rsvpDeadline',
+        'venueName',
+        'venueCity',
+        'venueAddress',
+        'dressCode',
+        'storyTitle',
+        'storyText',
+        'registryText',
+        'updatedAt',
+        'updatedBy'
+      ]) &&
+      data.coupleNames is string && data.coupleNames.size() >= 2 && data.coupleNames.size() <= 80 &&
+      data.weddingDateIso is string && data.weddingDateIso.size() >= 10 && data.weddingDateIso.size() <= 40 &&
+      data.weddingDateIso.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$') &&
+      data.rsvpDeadline is string && data.rsvpDeadline.size() >= 2 && data.rsvpDeadline.size() <= 40 &&
+      data.venueName is string && data.venueName.size() >= 2 && data.venueName.size() <= 100 &&
+      data.venueCity is string && data.venueCity.size() >= 2 && data.venueCity.size() <= 100 &&
+      data.venueAddress is string && data.venueAddress.size() >= 4 && data.venueAddress.size() <= 180 &&
+      data.dressCode is string && data.dressCode.size() >= 2 && data.dressCode.size() <= 120 &&
+      data.storyTitle is string && data.storyTitle.size() >= 2 && data.storyTitle.size() <= 100 &&
+      data.storyText is string && data.storyText.size() >= 10 && data.storyText.size() <= 1600 &&
+      data.registryText is string && data.registryText.size() >= 4 && data.registryText.size() <= 600 &&
+      data.updatedAt is timestamp && data.updatedAt == request.time &&
+      isValidId(data.updatedBy) && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidScheduleItem(data, weddingId) {
+      return data.keys().hasAll([
+        'weddingId',
+        'time',
+        'title',
+        'location',
+        'description',
+        'sortOrder',
+        'visibility',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'weddingId',
+        'day',
+        'time',
+        'title',
+        'location',
+        'description',
+        'sortOrder',
+        'visibility',
+        'updatedAt'
+      ]) &&
+      isValidId(data.weddingId) && data.weddingId == weddingId &&
+      (!('day' in data) || (data.day is string && data.day.size() >= 2 && data.day.size() <= 40)) &&
+      data.time is string && data.time.size() >= 1 && data.time.size() <= 20 &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+      data.location is string && data.location.size() >= 1 && data.location.size() <= 100 &&
+      data.description is string && data.description.size() >= 1 && data.description.size() <= 300 &&
+      data.sortOrder is int && data.sortOrder >= 1 && data.sortOrder <= 50 &&
+      data.visibility == 'public' &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidRsvp(data) {
+      return data.keys().hasAll([
+        'userId',
+        'guestName',
+        'email',
+        'attendance',
+        'guestCount',
+        'menuChoice',
+        'companionNames',
+        'dietaryNotes',
+        'songWish',
+        'notes',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'guestName',
+        'email',
+        'attendance',
+        'guestCount',
+        'menuChoice',
+        'companionNames',
+        'dietaryNotes',
+        'songWish',
+        'notes',
+        'tableAssignment',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 100 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      data.attendance in ['attending', 'declined'] &&
+      data.guestCount is int && data.guestCount >= 1 && data.guestCount <= 6 &&
+      data.menuChoice in ['classic', 'vegetarian', 'vegan'] &&
+      data.companionNames is string && data.companionNames.size() <= 240 &&
+      data.dietaryNotes is string && data.dietaryNotes.size() <= 300 &&
+      data.songWish is string && data.songWish.size() <= 140 &&
+      data.notes is string && data.notes.size() <= 500 &&
+      (!('tableAssignment' in data) || (data.tableAssignment is string && data.tableAssignment.size() <= 40)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidGuestbookEntry(data) {
+      return data.keys().hasAll([
+        'userId',
+        'authorName',
+        'relation',
+        'message',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'authorName',
+        'relation',
+        'message',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+      data.relation is string && data.relation.size() >= 1 && data.relation.size() <= 60 &&
+      data.message is string && data.message.size() >= 2 && data.message.size() <= 600 &&
+      data.visibility == 'public' &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+      data.keys().hasOnly(['email', 'role', 'createdAt']) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      data.role == 'admin' &&
+      data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidPhoto(data) {
+      return data.keys().hasAll([
+        'userId',
+        'uploaderName',
+        'caption',
+        'category',
+        'imageUrl',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'uploaderName',
+        'caption',
+        'category',
+        'imageUrl',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 80 &&
+      data.caption is string && data.caption.size() <= 180 &&
+      data.category in ['kapelle', 'empfang', 'dinner', 'feier', 'portrait'] &&
+      data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 300 &&
+      data.imageUrl.matches('^/uploads/photos/[a-zA-Z0-9_\\-]+\\.(jpg|png|webp)$') &&
+      data.visibility == 'public' &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidMassageRegistration(data) {
+      return data.keys().hasAll([
+        'userId',
+        'guestName',
+        'personCount',
+        'preferredWindow',
+        'notes',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'guestName',
+        'personCount',
+        'preferredWindow',
+        'notes',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 100 &&
+      data.personCount is int && data.personCount >= 1 && data.personCount <= 4 &&
+      data.preferredWindow in ['10:00-11:00', '11:00-12:00', '12:00-13:00', 'flexibel'] &&
+      data.notes is string && data.notes.size() <= 240 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidSongWish(data) {
+      return data.keys().hasAll([
+        'userId',
+        'guestName',
+        'artist',
+        'title',
+        'note',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'guestName',
+        'artist',
+        'title',
+        'note',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 80 &&
+      data.artist is string && data.artist.size() >= 1 && data.artist.size() <= 100 &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+      data.note is string && data.note.size() <= 200 &&
+      data.visibility == 'public' &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // --- Collection Rules ---
+
+    // Public Wedding Configuration (non-PII)
+    match /weddingConfig/{weddingId} {
+      allow get: if isValidId(weddingId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(weddingId) && isValidWeddingConfig(incoming());
+      allow update: if isAdmin() && isValidId(weddingId) && isValidWeddingConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'coupleNames',
+          'weddingDateIso',
+          'rsvpDeadline',
+          'venueName',
+          'venueCity',
+          'venueAddress',
+          'dressCode',
+          'storyTitle',
+          'storyText',
+          'registryText',
+          'updatedAt',
+          'updatedBy'
+        ]);
+      allow delete: if false;
+
+      // Schedule Subcollection (Master Gate checks parent weddingConfig existence)
+      match /schedule/{itemId} {
+        allow get: if isValidId(weddingId) && isValidId(itemId) && existing().visibility == 'public';
+        allow list: if existing().visibility == 'public' || isAdmin();
+        allow create: if isAdmin() && isValidId(weddingId) && isValidId(itemId) &&
+          isValidScheduleItem(incoming(), weddingId) &&
+          exists(/databases/$(database)/documents/weddingConfig/$(weddingId));
+        allow update: if isAdmin() && isValidId(weddingId) && isValidId(itemId) &&
+          isValidScheduleItem(incoming(), weddingId) &&
+          exists(/databases/$(database)/documents/weddingConfig/$(weddingId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'day',
+            'time',
+            'title',
+            'location',
+            'description',
+            'sortOrder',
+            'updatedAt'
+          ]);
+        allow delete: if isAdmin() && isValidId(weddingId) && isValidId(itemId);
+      }
+    }
+
+    // Guest RSVPs (Strict PII Isolation: Owner or Admin only)
+    match /rsvps/{rsvpId} {
+      allow get: if isVerified() && isValidId(rsvpId) && (
+        rsvpId == request.auth.uid ||
+        existing().userId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerified() && (
+        existing().userId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified() && isValidId(rsvpId) && rsvpId == request.auth.uid &&
+        isValidRsvp(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        !('tableAssignment' in incoming());
+      allow update: if isVerified() && isValidId(rsvpId) &&
+        isValidRsvp(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          (rsvpId == request.auth.uid &&
+            existing().userId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestName',
+              'email',
+              'attendance',
+              'guestCount',
+              'menuChoice',
+              'companionNames',
+              'dietaryNotes',
+              'songWish',
+              'notes',
+              'updatedAt'
+            ])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'attendance',
+              'guestCount',
+              'menuChoice',
+              'companionNames',
+              'dietaryNotes',
+              'songWish',
+              'notes',
+              'tableAssignment',
+              'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(rsvpId) && (
+        isAdmin() ||
+        (isVerified() && rsvpId == request.auth.uid && existing().userId == request.auth.uid)
+      );
+    }
+
+    // Massage Pre-Registrations (Strict Privacy: Owner or Admin only)
+    match /massageRegistrations/{registrationId} {
+      allow get: if isVerified() && isValidId(registrationId) && (
+        registrationId == request.auth.uid ||
+        existing().userId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerified() && (
+        existing().userId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified() && isValidId(registrationId) &&
+        registrationId == request.auth.uid &&
+        isValidMassageRegistration(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(registrationId) &&
+        isValidMassageRegistration(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        ((registrationId == request.auth.uid && existing().userId == request.auth.uid) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'guestName',
+          'personCount',
+          'preferredWindow',
+          'notes',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(registrationId) && (
+        isAdmin() ||
+        (isVerified() && registrationId == request.auth.uid && existing().userId == request.auth.uid)
+      );
+    }
+
+    // Public Song Wishes for the 20:00 Music & Party
+    match /songWishes/{wishId} {
+      allow get: if isValidId(wishId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public' || isAdmin();
+      allow create: if isVerified() && isValidId(wishId) &&
+        isValidSongWish(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(wishId) &&
+        isValidSongWish(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (existing().userId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'guestName',
+          'artist',
+          'title',
+          'note',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(wishId) && (
+        isAdmin() ||
+        (isVerified() && existing().userId == request.auth.uid)
+      );
+    }
+
+    // Public Guestbook Wishes (No PII)
+    match /guestbook/{entryId} {
+      allow get: if isValidId(entryId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public' || isAdmin();
+      allow create: if isVerified() && isValidId(entryId) &&
+        isValidGuestbookEntry(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(entryId) &&
+        isValidGuestbookEntry(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          (existing().userId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'authorName',
+              'relation',
+              'message',
+              'updatedAt'
+            ])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'authorName',
+              'relation',
+              'message',
+              'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(entryId) && (
+        isAdmin() ||
+        (isVerified() && existing().userId == request.auth.uid)
+      );
+    }
+
+    // Public Wedding Photo Gallery Metadata (No PII)
+    match /photos/{photoId} {
+      allow get: if isValidId(photoId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public' || isAdmin();
+      allow create: if isVerified() && isValidId(photoId) &&
+        isValidPhoto(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(photoId) &&
+        isValidPhoto(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().imageUrl == existing().imageUrl && (
+          (existing().userId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'uploaderName',
+              'caption',
+              'category',
+              'updatedAt'
+            ])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'uploaderName',
+              'caption',
+              'category',
+              'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(photoId) && (
+        isAdmin() ||
+        (isVerified() && existing().userId == request.auth.uid)
+      );
+    }
+
+    // Admin Access Control
+    match /admins/{userId} {
+      allow get: if isAdmin() && isValidId(userId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidAdminUser(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
+    }
+  }
+}

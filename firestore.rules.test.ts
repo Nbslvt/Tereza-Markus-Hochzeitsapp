@@ -1,0 +1,97 @@
+/**
+ * Security Rules TDD Specification for Hochzeitsapp ("Dirty Dozen" Verification)
+ * Run with Firebase Emulator Suite (@firebase/rules-unit-testing) when testing locally.
+ */
+export const DIRTY_DOZEN_PAYLOADS = [
+  {
+    name: '1. Unauthenticated RSVP create',
+    path: 'rsvps/guest1',
+    operation: 'create',
+    auth: null,
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '2. Unverified email admin spoof on weddingConfig',
+    path: 'weddingConfig/main',
+    operation: 'update',
+    auth: { uid: 'spoof1', token: { email: 'lechthaler100@gmail.com', email_verified: false } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '3. Cross-user RSVP create hijack',
+    path: 'rsvps/uid_B',
+    operation: 'create',
+    auth: { uid: 'uid_A', token: { email_verified: true } },
+    data: { userId: 'uid_B' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '4. Cross-user RSVP PII read leak',
+    path: 'rsvps/uid_B',
+    operation: 'get',
+    auth: { uid: 'uid_A', token: { email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '5. Shadow field injection on RSVP',
+    path: 'rsvps/uid_A',
+    operation: 'create',
+    auth: { uid: 'uid_A', token: { email_verified: true } },
+    data: { userId: 'uid_A', isAdmin: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '6. Guest setting own tableAssignment',
+    path: 'rsvps/uid_A',
+    operation: 'create',
+    auth: { uid: 'uid_A', token: { email_verified: true } },
+    data: { userId: 'uid_A', tableAssignment: 'Tisch 1' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '7. Orphan schedule item without parent weddingConfig',
+    path: 'weddingConfig/nonexistent/schedule/item1',
+    operation: 'create',
+    auth: { uid: 'admin', token: { email: 'lechthaler100@gmail.com', email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. Oversized ID poisoning on guestbook',
+    path: `guestbook/${'a'.repeat(300)}`,
+    operation: 'create',
+    auth: { uid: 'uid_A', token: { email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. Client timestamp forgery on guestbook',
+    path: 'guestbook/entry1',
+    operation: 'create',
+    auth: { uid: 'uid_A', token: { email_verified: true } },
+    data: { createdAt: '2020-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Immutable userId mutation on RSVP update',
+    path: 'rsvps/uid_A',
+    operation: 'update',
+    auth: { uid: 'uid_A', token: { email_verified: true } },
+    data: { userId: 'uid_B' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Private visibility injection on guestbook',
+    path: 'guestbook/entry1',
+    operation: 'create',
+    auth: { uid: 'uid_A', token: { email_verified: true } },
+    data: { visibility: 'private' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Self-assigned admin escalation',
+    path: 'admins/uid_A',
+    operation: 'create',
+    auth: { uid: 'uid_A', token: { email_verified: true } },
+    data: { role: 'admin', email: 'attacker@example.com' },
+    expected: 'PERMISSION_DENIED',
+  },
+] as const;

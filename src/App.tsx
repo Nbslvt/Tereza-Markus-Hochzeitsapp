@@ -1,0 +1,430 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { useEffect, useState } from 'react';
+import { CouplePlannerSection } from './components/CouplePlannerSection';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { GuestbookSection } from './components/GuestbookSection';
+import { Header } from './components/Header';
+import { HeroSection } from './components/HeroSection';
+import { LocationAndInfoTabs } from './components/LocationAndInfoTabs';
+import { PhotoGallerySection } from './components/PhotoGallerySection';
+import { AppInstallAndShareSection, OfflineIndicator } from './components/PWAInstallBanner';
+import { RsvpSection } from './components/RsvpSection';
+import { SongWishesSection } from './components/SongWishesSection';
+import { StoryAndTimelineSection } from './components/StoryAndTimelineSection';
+import {
+  auth,
+  checkIsAdmin,
+  fetchGuestbookEntries,
+  fetchScheduleItems,
+  fetchSongWishes,
+  fetchUserMassageRegistration,
+  fetchWeddingConfig,
+  fetchWeddingPhotos,
+  saveWeddingConfig,
+  signInWithGoogle,
+  signOutUser,
+} from './lib/firebase';
+import {
+  DEFAULT_SCHEDULE_ITEMS,
+  DEFAULT_WEDDING_CONFIG,
+  type GuestbookEntry,
+  type MassageRegistration,
+  type ScheduleItem,
+  type SongWish,
+  type WeddingConfig,
+  type WeddingPhoto,
+} from './types/wedding';
+
+const LEGACY_NAMES_REGEX = /\b(sophie|sofie|lukas)\b/i;
+
+function sanitizeRemoteConfig(remote: WeddingConfig): {
+  config: WeddingConfig;
+  hadLegacyNames: boolean;
+} {
+  let hadLegacyNames = false;
+  const pick = (val: string | undefined, fallback: string) => {
+    if (!val || LEGACY_NAMES_REGEX.test(val)) {
+      if (val && LEGACY_NAMES_REGEX.test(val)) hadLegacyNames = true;
+      return fallback;
+    }
+    return val;
+  };
+
+  return {
+    hadLegacyNames,
+    config: {
+      ...remote,
+      coupleNames: pick(remote.coupleNames, DEFAULT_WEDDING_CONFIG.coupleNames),
+      weddingDateIso: remote.weddingDateIso || DEFAULT_WEDDING_CONFIG.weddingDateIso,
+      rsvpDeadline: remote.rsvpDeadline || DEFAULT_WEDDING_CONFIG.rsvpDeadline,
+      venueName: pick(remote.venueName, DEFAULT_WEDDING_CONFIG.venueName),
+      venueCity: pick(remote.venueCity, DEFAULT_WEDDING_CONFIG.venueCity),
+      venueAddress: pick(remote.venueAddress, DEFAULT_WEDDING_CONFIG.venueAddress),
+      dressCode: pick(remote.dressCode, DEFAULT_WEDDING_CONFIG.dressCode),
+      storyTitle: pick(remote.storyTitle, DEFAULT_WEDDING_CONFIG.storyTitle),
+      storyText: pick(remote.storyText, DEFAULT_WEDDING_CONFIG.storyText),
+      registryText: pick(remote.registryText, DEFAULT_WEDDING_CONFIG.registryText),
+    },
+  };
+}
+
+function WeddingAppContent() {
+  const [activeSection, setActiveSection] = useState<'guest' | 'planner'>('guest');
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const [config, setConfig] = useState<WeddingConfig>(DEFAULT_WEDDING_CONFIG);
+  const [needsConfigMigration, setNeedsConfigMigration] = useState(false);
+  const [schedule, setSchedule] = useState<ScheduleItem[]>(DEFAULT_SCHEDULE_ITEMS);
+  const [guestbook, setGuestbook] = useState<GuestbookEntry[]>([]);
+  const [loadingGuestbook, setLoadingGuestbook] = useState(true);
+  const [guestbookError, setGuestbookError] = useState<string | null>(null);
+
+  const [photos, setPhotos] = useState<WeddingPhoto[]>([]);
+  const [loadingPhotos, setLoadingPhotos] = useState(true);
+  const [photosError, setPhotosError] = useState<string | null>(null);
+
+  const [songWishes, setSongWishes] = useState<SongWish[]>([]);
+  const [loadingSongWishes, setLoadingSongWishes] = useState(true);
+  const [songWishesError, setSongWishesError] = useState<string | null>(null);
+
+  const [massageRegistration, setMassageRegistration] = useState<MassageRegistration | null>(null);
+
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      if (nextUser) {
+        const [adminStatus, massageReg] = await Promise.all([
+          checkIsAdmin(nextUser),
+          fetchUserMassageRegistration(nextUser.uid).catch(() => null),
+        ]);
+        setIsAdmin(adminStatus);
+        setMassageRegistration(massageReg);
+      } else {
+        setIsAdmin(false);
+        setMassageRegistration(null);
+      }
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetchWeddingConfig()
+      .then((remoteConfig) => {
+        if (!cancelled && remoteConfig) {
+          const { config: cleaned, hadLegacyNames } = sanitizeRemoteConfig(remoteConfig);
+          setConfig(cleaned);
+          if (hadLegacyNames) {
+            setNeedsConfigMigration(true);
+          }
+        }
+      })
+      .catch((err) => {
+        console.error('Could not load weddingConfig:', err);
+      });
+
+    fetchScheduleItems()
+      .then((remoteSchedule) => {
+        if (!cancelled && remoteSchedule.length > 0) {
+          const hasLegacy = remoteSchedule.some(
+            (item) =>
+              LEGACY_NAMES_REGEX.test(item.title) ||
+              LEGACY_NAMES_REGEX.test(item.description) ||
+              LEGACY_NAMES_REGEX.test(item.location),
+          );
+          const hasWeekendExpansion = remoteSchedule.some(
+            (item) => item.id.includes('freitag') || item.id.includes('massage') || Boolean(item.day),
+          );
+          setSchedule(hasLegacy || !hasWeekendExpansion ? DEFAULT_SCHEDULE_ITEMS : remoteSchedule);
+        }
+      })
+      .catch((err) => {
+        console.error('Could not load schedule:', err);
+      });
+
+    fetchGuestbookEntries()
+      .then((entries) => {
+        if (!cancelled) {
+          setGuestbook(entries);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setGuestbookError(
+            err instanceof Error ? err.message : 'Gästebuch konnte nicht geladen werden.',
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingGuestbook(false);
+      });
+
+    fetchWeddingPhotos()
+      .then((items) => {
+        if (!cancelled) {
+          setPhotos(items);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setPhotosError(
+            err instanceof Error ? err.message : 'Fotogalerie konnte nicht geladen werden.',
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPhotos(false);
+      });
+
+    fetchSongWishes()
+      .then((items) => {
+        if (!cancelled) {
+          setSongWishes(items);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setSongWishesError(
+            err instanceof Error ? err.message : 'Musikwünsche konnten nicht geladen werden.',
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSongWishes(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const hash = window.location.hash.replace('#', '');
+    if (!hash) return;
+    window.setTimeout(() => {
+      const el = document.getElementById(hash);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' });
+      }
+    }, 120);
+  }, []);
+
+  useEffect(() => {
+    if (!needsConfigMigration || !isAdmin || !user) return;
+    setNeedsConfigMigration(false);
+    void saveWeddingConfig(config, user.uid).catch((err) => {
+      console.error('Could not migrate legacy weddingConfig:', err);
+    });
+  }, [needsConfigMigration, isAdmin, user, config]);
+
+  const handleSignIn = async () => {
+    setAuthError(null);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Anmeldung fehlgeschlagen.');
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthError(null);
+    await signOutUser();
+  };
+
+  const handleSelectMode = (mode: 'guest' | 'planner', targetId?: string) => {
+    setActiveSection(mode);
+    if (mode === 'guest' && targetId) {
+      window.setTimeout(() => {
+        const el = document.getElementById(targetId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth' });
+        }
+      }, 40);
+    } else if (mode === 'planner') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleJumpTo = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAFAF8] text-zinc-900">
+      <Header
+        coupleNames={config.coupleNames}
+        activeSection={activeSection}
+        onSelectMode={handleSelectMode}
+      />
+
+      {authError && (
+        <div className="bg-red-50 border-b border-red-200 px-6 py-3 text-xs text-red-800 text-center">
+          {authError}
+        </div>
+      )}
+
+      <main className="flex-1">
+        {activeSection === 'planner' ? (
+          <CouplePlannerSection
+            user={user}
+            isAdmin={isAdmin}
+            config={config}
+            schedule={schedule}
+            songWishes={songWishes}
+            onSignIn={handleSignIn}
+            onConfigUpdated={setConfig}
+            onScheduleUpdated={setSchedule}
+            onSongWishesUpdated={setSongWishes}
+            onBackToInvitation={() => handleSelectMode('guest', 'top')}
+          />
+        ) : (
+          <>
+            <HeroSection config={config} onJumpTo={handleJumpTo} />
+            <StoryAndTimelineSection
+              config={config}
+              schedule={schedule}
+              user={user}
+              massageRegistration={massageRegistration}
+              onSignIn={handleSignIn}
+              onMassageChange={setMassageRegistration}
+              onJumpTo={handleJumpTo}
+            />
+            <LocationAndInfoTabs config={config} />
+            <PhotoGallerySection
+              config={config}
+              photos={photos}
+              loading={loadingPhotos}
+              error={photosError}
+              user={user}
+              isAdmin={isAdmin}
+              onSignIn={handleSignIn}
+              onPhotosChange={setPhotos}
+            />
+            <SongWishesSection
+              config={config}
+              wishes={songWishes}
+              loading={loadingSongWishes}
+              error={songWishesError}
+              user={user}
+              isAdmin={isAdmin}
+              onSignIn={handleSignIn}
+              onWishesChange={setSongWishes}
+            />
+            <RsvpSection
+              config={config}
+              user={user}
+              authReady={authReady}
+              onSignIn={handleSignIn}
+              onSignOut={handleSignOut}
+            />
+            <GuestbookSection
+              entries={guestbook}
+              loading={loadingGuestbook}
+              error={guestbookError}
+              user={user}
+              isAdmin={isAdmin}
+              onSignIn={handleSignIn}
+              onEntriesChange={setGuestbook}
+            />
+            <AppInstallAndShareSection />
+          </>
+        )}
+      </main>
+
+      <OfflineIndicator />
+
+      <footer className="bg-[#FAFAF8] py-10">
+        <div className="max-w-[1200px] mx-auto px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-500">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-serif text-base text-zinc-900">{config.coupleNames}</span>
+            <span aria-hidden="true">·</span>
+            <span>{config.venueName}</span>
+            <span aria-hidden="true">·</span>
+            <span>{config.venueCity}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-6">
+            <a
+              href="#fotos"
+              onClick={(e) => {
+                e.preventDefault();
+                handleSelectMode('guest', 'fotos');
+              }}
+              className="hover:text-zinc-900 transition-colors"
+            >
+              Fotos
+            </a>
+            <a
+              href="#musikwuensche"
+              onClick={(e) => {
+                e.preventDefault();
+                handleSelectMode('guest', 'musikwuensche');
+              }}
+              className="hover:text-zinc-900 transition-colors"
+            >
+              Musikwünsche
+            </a>
+            <a
+              href="#gaestebuch"
+              onClick={(e) => {
+                e.preventDefault();
+                handleSelectMode('guest', 'gaestebuch');
+              }}
+              className="hover:text-zinc-900 transition-colors"
+            >
+              Gästebuch
+            </a>
+            <a
+              href="#rsvp"
+              onClick={(e) => {
+                e.preventDefault();
+                handleSelectMode('guest', 'rsvp');
+              }}
+              className="hover:text-zinc-900 transition-colors"
+            >
+              Rückmeldung
+            </a>
+            <a
+              href="#handy-app"
+              onClick={(e) => {
+                e.preventDefault();
+                handleSelectMode('guest', 'handy-app');
+              }}
+              className="hover:text-zinc-900 transition-colors"
+            >
+              Handy-App
+            </a>
+            <button
+              type="button"
+              onClick={() => handleSelectMode('planner')}
+              className="hover:text-zinc-900 transition-colors"
+            >
+              Brautpaar-Bereich
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <WeddingAppContent />
+    </ErrorBoundary>
+  );
+}

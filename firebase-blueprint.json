@@ -1,0 +1,491 @@
+{
+  "entities": {
+    "WeddingConfig": {
+      "title": "WeddingConfig",
+      "description": "Public non-PII configuration and editorial details for the wedding celebration.",
+      "type": "object",
+      "properties": {
+        "coupleNames": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Display names of the couple."
+        },
+        "weddingDateIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$",
+          "description": "ISO local date-time string for the ceremony start."
+        },
+        "rsvpDeadline": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Human-readable RSVP deadline."
+        },
+        "venueName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Name of the wedding venue."
+        },
+        "venueCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "City or region of the wedding venue."
+        },
+        "venueAddress": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 180,
+          "description": "Street address of the venue."
+        },
+        "dressCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Dress code guidance for guests."
+        },
+        "storyTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Title of the couple's story section."
+        },
+        "storyText": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1600,
+          "description": "Narrative text about the couple."
+        },
+        "registryText": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 600,
+          "description": "Gift and honeymoon fund note."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who updated the config."
+        }
+      },
+      "required": [
+        "coupleNames",
+        "weddingDateIso",
+        "rsvpDeadline",
+        "venueName",
+        "venueCity",
+        "venueAddress",
+        "dressCode",
+        "storyTitle",
+        "storyText",
+        "registryText",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "ScheduleItem": {
+      "title": "ScheduleItem",
+      "description": "Single timeline entry in the wedding day schedule.",
+      "type": "object",
+      "properties": {
+        "weddingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "day": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "time": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "sortOrder": {
+          "type": "integer"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "weddingId",
+        "time",
+        "title",
+        "location",
+        "description",
+        "sortOrder",
+        "visibility",
+        "updatedAt"
+      ]
+    },
+    "Rsvp": {
+      "title": "Rsvp",
+      "description": "Guest RSVP submission containing attendance, party size, menu preference, and dietary notes.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guestName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "attendance": {
+          "type": "string",
+          "enum": ["attending", "declined"]
+        },
+        "guestCount": {
+          "type": "integer"
+        },
+        "menuChoice": {
+          "type": "string",
+          "enum": ["classic", "vegetarian", "vegan"]
+        },
+        "companionNames": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "dietaryNotes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "songWish": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "tableAssignment": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "guestName",
+        "email",
+        "attendance",
+        "guestCount",
+        "menuChoice",
+        "companionNames",
+        "dietaryNotes",
+        "songWish",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GuestbookEntry": {
+      "title": "GuestbookEntry",
+      "description": "Publicly visible congratulatory note from a wedding guest.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "relation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "message": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "authorName",
+        "relation",
+        "message",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized couple/admin account record.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "WeddingPhoto": {
+      "title": "WeddingPhoto",
+      "description": "Uploaded wedding photo metadata stored in the shared gallery.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uploaderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "category": {
+          "type": "string",
+          "enum": ["kapelle", "empfang", "dinner", "feier", "portrait"]
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^/uploads/photos/[a-zA-Z0-9_\\-]+\\.(jpg|png|webp)$"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "uploaderName",
+        "caption",
+        "category",
+        "imageUrl",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MassageRegistration": {
+      "title": "MassageRegistration",
+      "description": "Private pre-registration for the Saturday morning massage session (10:00-13:00).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guestName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "personCount": {
+          "type": "integer"
+        },
+        "preferredWindow": {
+          "type": "string",
+          "enum": ["10:00-11:00", "11:00-12:00", "12:00-13:00", "flexibel"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "guestName",
+        "personCount",
+        "preferredWindow",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SongWish": {
+      "title": "SongWish",
+      "description": "Public song wish submitted in advance for the evening celebration starting at 20:00.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guestName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "artist": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "guestName",
+        "artist",
+        "title",
+        "note",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/weddingConfig/{weddingId}": {
+      "schema": { "$ref": "#/entities/WeddingConfig" },
+      "description": "Public wedding configuration document edited by the couple admin."
+    },
+    "/weddingConfig/{weddingId}/schedule/{itemId}": {
+      "schema": { "$ref": "#/entities/ScheduleItem" },
+      "description": "Public wedding day timeline items ordered by sortOrder."
+    },
+    "/rsvps/{rsvpId}": {
+      "schema": { "$ref": "#/entities/Rsvp" },
+      "description": "Guest RSVP documents keyed by the authenticated guest's UID."
+    },
+    "/guestbook/{entryId}": {
+      "schema": { "$ref": "#/entities/GuestbookEntry" },
+      "description": "Public guestbook messages written by verified signed-in guests."
+    },
+    "/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/WeddingPhoto" },
+      "description": "Public wedding photo gallery entries uploaded by verified guests and the couple."
+    },
+    "/massageRegistrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/MassageRegistration" },
+      "description": "Guest massage pre-registrations keyed by authenticated user UID."
+    },
+    "/songWishes/{wishId}": {
+      "schema": { "$ref": "#/entities/SongWish" },
+      "description": "Public song wishes submitted by verified guests for the evening party."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin authorization documents."
+    }
+  }
+}
