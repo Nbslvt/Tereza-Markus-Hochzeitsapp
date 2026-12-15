@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { COUPLE_IMAGES, type WeddingConfig } from '../types/wedding';
+import { PWAInstallButton } from './PWAInstallBanner';
 import { ResilientImage } from './ResilientImage';
 
 interface HeroSectionProps {
@@ -116,9 +117,12 @@ export function HeroSection({ config, onJumpTo }: HeroSectionProps) {
                 </a>
               </div>
 
-              <p className="text-xs text-zinc-500">
-                Rückmeldung erbeten bis {config.rsvpDeadline}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-zinc-500">
+                  Rückmeldung erbeten bis {config.rsvpDeadline}
+                </p>
+                <PWAInstallButton variant="inline" />
+              </div>
             </div>
           </div>
 

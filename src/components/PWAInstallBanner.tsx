@@ -8,7 +8,7 @@ import {
 } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
-  variant?: 'primary' | 'mobile';
+  variant?: 'primary' | 'mobile' | 'inline';
 }
 
 export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps) {
@@ -50,7 +50,9 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
         className={
           variant === 'mobile'
             ? 'w-full py-2.5 border border-zinc-300 bg-white text-zinc-900 text-xs font-medium inline-flex items-center justify-center gap-2 hover:bg-zinc-50 transition-colors'
-            : 'inline-flex items-center gap-2 px-5 py-3 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors whitespace-nowrap shrink-0'
+            : variant === 'inline'
+              ? 'inline-flex items-center gap-2 px-3.5 py-2 border border-zinc-300 bg-white text-xs font-medium text-zinc-800 hover:bg-zinc-50 transition-colors whitespace-nowrap shrink-0'
+              : 'inline-flex items-center gap-2 px-5 py-3 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors whitespace-nowrap shrink-0'
         }
       >
         <Download className="w-3.5 h-3.5" />

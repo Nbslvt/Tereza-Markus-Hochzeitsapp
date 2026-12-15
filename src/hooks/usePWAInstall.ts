@@ -5,6 +5,21 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+let cachedInstallPrompt: BeforeInstallPromptEvent | null = null;
+const promptListeners = new Set<() => void>();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e: Event) => {
+    e.preventDefault();
+    cachedInstallPrompt = e as BeforeInstallPromptEvent;
+    promptListeners.forEach((cb) => cb());
+  });
+  window.addEventListener('appinstalled', () => {
+    cachedInstallPrompt = null;
+    promptListeners.forEach((cb) => cb());
+  });
+}
+
 export function isDevPreviewEnvironment(): boolean {
   if (typeof window === 'undefined') return false;
   const host = window.location.hostname.toLowerCase();
@@ -16,11 +31,14 @@ export function getShareableAppUrl(): string {
   if (isDevPreviewEnvironment()) {
     return '';
   }
-  return new URL('./', window.location.href).href;
+  const basePath = import.meta.env.BASE_URL || '/';
+  return new URL(basePath, window.location.origin).href;
 }
 
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(
+    () => cachedInstallPrompt,
+  );
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [isInAppBrowser, setIsInAppBrowser] = useState(false);
@@ -47,31 +65,33 @@ export function usePWAInstall() {
     const inApp = /whatsapp|fban|fbav|instagram|line\//i.test(window.navigator.userAgent);
     setIsInAppBrowser(inApp);
 
-    const handleBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    const syncPrompt = () => {
+      setDeferredPrompt(cachedInstallPrompt);
     };
-
     const handleAppInstalled = () => {
       setIsInstalled(true);
+      cachedInstallPrompt = null;
       setDeferredPrompt(null);
     };
 
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    promptListeners.add(syncPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
+    syncPrompt();
 
     return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      promptListeners.delete(syncPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
 
   const install = async () => {
-    if (!deferredPrompt) return false;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
+    const promptEvent = deferredPrompt || cachedInstallPrompt;
+    if (!promptEvent) return false;
+    await promptEvent.prompt();
+    const { outcome } = await promptEvent.userChoice;
     if (outcome === 'accepted') {
       setIsInstalled(true);
+      cachedInstallPrompt = null;
       setDeferredPrompt(null);
       return true;
     }

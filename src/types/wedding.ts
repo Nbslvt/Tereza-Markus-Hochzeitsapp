@@ -305,13 +305,15 @@ export const DEFAULT_SCHEDULE_ITEMS: ScheduleItem[] = [
   },
 ];
 
+const BASE_URL = import.meta.env.BASE_URL || '/';
+
 export const COUPLE_IMAGES = {
-  heroEstate: './src/assets/images/mairhof_orig_hero.jpg',
-  mairhofPanorama: './src/assets/images/mairhof_orig_hof_5.jpg',
-  kapelleWiese: './src/assets/images/mairhof_orig_kapellengarten.jpg',
-  kapelleInterior: './src/assets/images/mairhof_orig_kapelle_1.jpg',
-  kapelleDoor: './src/assets/images/mairhof_orig_kapelle_3.jpg',
-  wintergartenDinner: './src/assets/images/mairhof_orig_wintergarten_2.jpg',
-  stube: './src/assets/images/mairhof_orig_stube.jpg',
-  couplePortrait: './assets/aistudio/20220709_172252_0__c8e897a3.jpg',
+  heroEstate: `${BASE_URL}src/assets/images/mairhof_orig_hero.jpg`,
+  mairhofPanorama: `${BASE_URL}src/assets/images/mairhof_orig_hof_5.jpg`,
+  kapelleWiese: `${BASE_URL}src/assets/images/mairhof_orig_kapellengarten.jpg`,
+  kapelleInterior: `${BASE_URL}src/assets/images/mairhof_orig_kapelle_1.jpg`,
+  kapelleDoor: `${BASE_URL}src/assets/images/mairhof_orig_kapelle_3.jpg`,
+  wintergartenDinner: `${BASE_URL}src/assets/images/mairhof_orig_wintergarten_2.jpg`,
+  stube: `${BASE_URL}src/assets/images/mairhof_orig_stube.jpg`,
+  couplePortrait: `${BASE_URL}assets/aistudio/20220709_172252_0__c8e897a3.jpg`,
 } as const;
