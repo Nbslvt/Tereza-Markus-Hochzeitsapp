@@ -90,12 +90,9 @@ const CURATED_VENUE_PHOTOS: Array<{
   },
 ];
 
-async function prepareImageBlob(file: File): Promise<{ blob: Blob; contentType: string }> {
-  const allowedDirect = ['image/jpeg', 'image/png', 'image/webp'];
-  if (file.size <= 1.5 * 1024 * 1024 && allowedDirect.includes(file.type)) {
-    return { blob: file, contentType: file.type };
-  }
+const MAX_FIRESTORE_IMAGE_CHARS = 680_000;
 
+async function prepareCompressedDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Bilddatei konnte nicht gelesen werden.'));
@@ -103,36 +100,44 @@ async function prepareImageBlob(file: File): Promise<{ blob: Blob; contentType: 
       const img = new Image();
       img.onerror = () => reject(new Error('Bildformat wird vom Browser nicht unterstützt.'));
       img.onload = () => {
-        const maxDim = 1600;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width >= height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
+        const dimensionSteps = [1200, 960, 760];
+        const qualitySteps = [0.82, 0.72, 0.62, 0.5];
+
+        for (const maxDim of dimensionSteps) {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
           }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Bildverarbeitung fehlgeschlagen.'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        canvas.toBlob(
-          (blob) => {
-            if (!blob) {
-              reject(new Error('Bildkomprimierung fehlgeschlagen.'));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Bildverarbeitung fehlgeschlagen.'));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+
+          for (const quality of qualitySteps) {
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            if (dataUrl.length <= MAX_FIRESTORE_IMAGE_CHARS) {
+              resolve(dataUrl);
               return;
             }
-            resolve({ blob, contentType: 'image/jpeg' });
-          },
-          'image/jpeg',
-          0.86,
+          }
+        }
+
+        reject(
+          new Error(
+            'Das Foto ist leider auch nach Komprimierung zu groß. Bitte wähle ein kleineres Bild.',
+          ),
         );
       };
       img.src = String(reader.result);
@@ -212,23 +217,13 @@ export function PhotoGallerySection({
       const createdList: WeddingPhoto[] = [];
 
       for (const file of selectedFiles) {
-        const { blob, contentType } = await prepareImageBlob(file);
-        const res = await fetch('/api/photos/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': contentType },
-          body: blob,
-        });
-        const data = (await res.json()) as { imageUrl?: string; error?: string };
-        if (!res.ok || !data.imageUrl) {
-          throw new Error(data.error || 'Foto-Upload fehlgeschlagen.');
-        }
-
+        const imageDataUrl = await prepareCompressedDataUrl(file);
         const photoDoc = await createWeddingPhoto(
           user.uid,
           nameToUse,
           caption.trim(),
           category,
-          data.imageUrl,
+          imageDataUrl,
         );
         createdList.push(photoDoc);
       }

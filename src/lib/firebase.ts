@@ -542,9 +542,13 @@ export async function deleteWeddingPhoto(photo: WeddingPhoto): Promise<void> {
   const path = `photos/${photo.id}`;
   try {
     await deleteDoc(doc(db, 'photos', photo.id));
-    const fileName = photo.imageUrl.split('/').pop();
-    if (fileName && /^[a-zA-Z0-9_-]+\.(jpg|png|webp)$/.test(fileName)) {
-      await fetch(`/api/photos/${encodeURIComponent(fileName)}`, { method: 'DELETE' });
+    if (photo.imageUrl.startsWith('/uploads/photos/')) {
+      const fileName = photo.imageUrl.split('/').pop();
+      if (fileName && /^[a-zA-Z0-9_-]+\.(jpg|png|webp)$/.test(fileName)) {
+        await fetch(`/api/photos/${encodeURIComponent(fileName)}`, { method: 'DELETE' }).catch(
+          () => undefined,
+        );
+      }
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);

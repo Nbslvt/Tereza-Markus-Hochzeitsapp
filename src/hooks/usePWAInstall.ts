@@ -16,7 +16,7 @@ export function getShareableAppUrl(): string {
   if (isDevPreviewEnvironment()) {
     return '';
   }
-  return window.location.origin;
+  return new URL('./', window.location.href).href;
 }
 
 export function usePWAInstall() {

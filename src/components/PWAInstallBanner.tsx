@@ -236,10 +236,10 @@ export function AppInstallAndShareSection() {
             )}
             {isDevPreview ? (
               <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 mt-2 leading-relaxed">
-                Hinweis für den Versand per WhatsApp: Diese Bearbeitungs-Vorschau (`ais-dev`) ist
-                nur für euer Google-Konto sichtbar. Startet die App über GitHub (z. B. Render) oder
-                eine öffentliche Freigabe, damit Gäste sie ohne AI-Studio-Umleitung installieren
-                können.
+                Hinweis für den Versand per WhatsApp: Diese Bearbeitungs-Vorschau ist nur für euch
+                sichtbar. Öffnet eure veröffentlichte <strong>GitHub-Pages-Adresse</strong>{' '}
+                (github.io), um den fertigen WhatsApp- &amp; App-Link direkt an alle Gäste zu
+                verschicken.
               </p>
             ) : (
               shareUrl && (

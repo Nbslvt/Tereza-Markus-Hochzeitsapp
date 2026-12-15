@@ -40,7 +40,7 @@ export const VALIDATION_LIMITS = {
   guestbookMessageMax: 600,
   uploaderNameMax: 80,
   photoCaptionMax: 180,
-  imageUrlMax: 300,
+  imageUrlMax: 750000,
   massagePersonMin: 1,
   massagePersonMax: 4,
   massageNotesMax: 240,
@@ -51,7 +51,8 @@ export const VALIDATION_LIMITS = {
 
 export const WEDDING_DATE_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
 export const VALID_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
-export const UPLOAD_URL_REGEX = /^\/uploads\/photos\/[a-zA-Z0-9_-]+\.(jpg|png|webp)$/;
+export const UPLOAD_URL_REGEX =
+  /^(\/uploads\/photos\/[a-zA-Z0-9_-]+\.(jpg|png|webp)|data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$/;
 
 export type AttendanceStatus = 'attending' | 'declined';
 export type MenuChoice = 'classic' | 'vegetarian' | 'vegan';
@@ -305,12 +306,12 @@ export const DEFAULT_SCHEDULE_ITEMS: ScheduleItem[] = [
 ];
 
 export const COUPLE_IMAGES = {
-  heroEstate: '/src/assets/images/mairhof_orig_hero.jpg',
-  mairhofPanorama: '/src/assets/images/mairhof_orig_hof_5.jpg',
-  kapelleWiese: '/src/assets/images/mairhof_orig_kapellengarten.jpg',
-  kapelleInterior: '/src/assets/images/mairhof_orig_kapelle_1.jpg',
-  kapelleDoor: '/src/assets/images/mairhof_orig_kapelle_3.jpg',
-  wintergartenDinner: '/src/assets/images/mairhof_orig_wintergarten_2.jpg',
-  stube: '/src/assets/images/mairhof_orig_stube.jpg',
-  couplePortrait: '/assets/aistudio/20220709_172252_0__c8e897a3.jpg',
+  heroEstate: './src/assets/images/mairhof_orig_hero.jpg',
+  mairhofPanorama: './src/assets/images/mairhof_orig_hof_5.jpg',
+  kapelleWiese: './src/assets/images/mairhof_orig_kapellengarten.jpg',
+  kapelleInterior: './src/assets/images/mairhof_orig_kapelle_1.jpg',
+  kapelleDoor: './src/assets/images/mairhof_orig_kapelle_3.jpg',
+  wintergartenDinner: './src/assets/images/mairhof_orig_wintergarten_2.jpg',
+  stube: './src/assets/images/mairhof_orig_stube.jpg',
+  couplePortrait: './assets/aistudio/20220709_172252_0__c8e897a3.jpg',
 } as const;

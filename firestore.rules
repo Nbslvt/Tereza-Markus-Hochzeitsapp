@@ -219,8 +219,8 @@ service cloud.firestore {
       data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 80 &&
       data.caption is string && data.caption.size() <= 180 &&
       data.category in ['kapelle', 'empfang', 'dinner', 'feier', 'portrait'] &&
-      data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 300 &&
-      data.imageUrl.matches('^/uploads/photos/[a-zA-Z0-9_\\-]+\\.(jpg|png|webp)$') &&
+      data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 750000 &&
+      data.imageUrl.matches('^(/uploads/photos/[a-zA-Z0-9_\\-]+\\.(jpg|png|webp)|data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$') &&
       data.visibility == 'public' &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp && data.updatedAt == request.time;

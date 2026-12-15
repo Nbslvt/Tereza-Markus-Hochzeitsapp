@@ -326,8 +326,8 @@
         "imageUrl": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 300,
-          "pattern": "^/uploads/photos/[a-zA-Z0-9_\\-]+\\.(jpg|png|webp)$"
+          "maxLength": 750000,
+          "pattern": "^(/uploads/photos/[a-zA-Z0-9_\\-]+\\.(jpg|png|webp)|data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$"
         },
         "visibility": {
           "type": "string",

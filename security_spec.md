@@ -10,6 +10,7 @@
 7. **Temporal Integrity**: `createdAt` and `updatedAt` must equal `request.time` on creation, and `createdAt` + `userId` are immutable on updates.
 8. **Massage Registration Isolation**: `massageRegistrations/{registrationId}` is keyed by `request.auth.uid` and readable/writable solely by the owning verified guest or a verified admin.
 9. **Song Wish Ownership**: `songWishes/{wishId}` requires `userId == request.auth.uid` and `visibility == 'public'` on creation, and can only be deleted by its author or a verified admin.
+10. **Photo Gallery Integrity**: `photos/{photoId}` validates bounded `imageUrl` (strict `/uploads/photos/` path or compressed base64 image data URL within Firestore size limits) and enforces `userId == request.auth.uid` ownership.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Unauthenticated RSVP Create**: `{ userId: "guest1", ... }` with `auth == null` -> `PERMISSION_DENIED`.
