@@ -24,12 +24,19 @@ export function usePWAInstall() {
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [isInAppBrowser, setIsInAppBrowser] = useState(false);
+  const [isEmbeddedIframe, setIsEmbeddedIframe] = useState(false);
 
   useEffect(() => {
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     setIsInstalled(isStandalone);
+
+    try {
+      setIsEmbeddedIframe(window.self !== window.top);
+    } catch {
+      setIsEmbeddedIframe(true);
+    }
 
     const userAgent = window.navigator.userAgent.toLowerCase();
     const isIOSDevice =
@@ -76,6 +83,7 @@ export function usePWAInstall() {
     isInstalled,
     isIOS,
     isInAppBrowser,
+    isEmbeddedIframe,
     install,
   };
 }

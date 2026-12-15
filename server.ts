@@ -116,7 +116,9 @@ async function startServer() {
           enforce: 'post',
           transform(code: string, id: string) {
             if (id.includes('/vite/dist/client/client.mjs')) {
-              return code.replace('await wsTransport.connect(handlers);', 'return;');
+              return code
+                .replace('await wsTransport.connect(handlers);', 'return;')
+                .replace('ws.send(JSON.stringify(data));', 'ws?.send(JSON.stringify(data));');
             }
           },
         },

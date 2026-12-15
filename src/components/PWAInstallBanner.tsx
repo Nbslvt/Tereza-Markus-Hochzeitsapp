@@ -12,7 +12,8 @@ interface PWAInstallButtonProps {
 }
 
 export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps) {
-  const { isInstallable, isInstalled, isIOS, isInAppBrowser, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, isInAppBrowser, isEmbeddedIframe, install } =
+    usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
 
   useEffect(() => {
@@ -29,7 +30,7 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
   }
 
   const handleClick = async () => {
-    if (isInstallable) {
+    if (isInstallable && !isEmbeddedIframe) {
       const ok = await install();
       if (!ok) {
         setShowGuide(true);
@@ -38,6 +39,8 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
     }
     setShowGuide(true);
   };
+
+  const directAppUrl = typeof window !== 'undefined' ? window.location.href : '';
 
   return (
     <>
@@ -52,11 +55,13 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
       >
         <Download className="w-3.5 h-3.5" />
         <span>
-          {isInstallable
-            ? 'Als Handy-App installieren'
-            : isIOS
-              ? 'Auf iPhone als App sichern'
-              : 'Als Handy-App installieren'}
+          {isEmbeddedIframe
+            ? 'App separat öffnen & installieren'
+            : isInstallable
+              ? 'Als Handy-App installieren'
+              : isIOS
+                ? 'Auf iPhone als App sichern'
+                : 'Als Handy-App installieren'}
         </span>
       </button>
 
@@ -83,8 +88,37 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
 
             <p className="text-xs text-zinc-500 mb-1.5">Tereza &amp; Markus · Hochzeitsapp</p>
             <h3 id="pwa-guide-title" className="font-serif text-2xl font-medium text-zinc-900 mb-3">
-              {isIOS ? 'Auf dem iPhone installieren' : 'Als Handy-App installieren'}
+              {isEmbeddedIframe
+                ? 'Zuerst im eigenen Tab öffnen'
+                : isIOS
+                  ? 'Auf dem iPhone installieren'
+                  : 'Als Handy-App installieren'}
             </h3>
+
+            {isEmbeddedIframe && (
+              <div className="mb-4 border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 leading-relaxed space-y-3">
+                <p>
+                  Die Einladung wird gerade eingebettet (z. B. über AI Studio) angezeigt. Wenn du
+                  hier im Browser-Menü auf „Installieren“ tippst, wird nur die AI-Studio-Hülle
+                  gespeichert statt unserer Hochzeitsapp.
+                </p>
+                {directAppUrl && (
+                  <a
+                    href={directAppUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Hochzeitsapp jetzt im eigenen Tab öffnen</span>
+                  </a>
+                )}
+                <p className="text-[11px] text-amber-900">
+                  Tippe dort danach auf „Als Handy-App installieren“ bzw. im Chrome-/Safari-Menü auf
+                  „App installieren“ / „Zum Home-Bildschirm“.
+                </p>
+              </div>
+            )}
 
             {isInAppBrowser && (
               <div className="mb-4 border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 leading-relaxed flex items-start gap-2">
@@ -117,14 +151,14 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
             ) : (
               <div className="space-y-4 text-sm text-zinc-700 leading-relaxed">
                 <p>
-                  Öffne den veröffentlichten Link direkt im Browser auf deinem Smartphone, um das
-                  App-Symbol auf deinen Startbildschirm zu legen:
+                  Öffne den direkten App-Link im Browser auf deinem Smartphone, um das App-Symbol
+                  auf deinen Startbildschirm zu legen:
                 </p>
                 <div className="border-t border-zinc-200 pt-3">
                   <p className="text-xs font-medium text-zinc-900 mb-1">Android (Chrome)</p>
                   <p className="text-xs text-zinc-600">
-                    Falls sich die Seite in WhatsApp öffnet, tippe oben rechts auf das Menü →{' '}
-                    <strong>„In Chrome öffnen“</strong>. Danach dort über das Menü{' '}
+                    Falls sich die Seite in WhatsApp oder AI Studio öffnet, zuerst im eigenen
+                    Chrome-Tab öffnen. Danach über das Drei-Punkte-Menü{' '}
                     <strong>„App installieren“</strong> oder{' '}
                     <strong>„Zum Startbildschirm hinzufügen“</strong> wählen.
                   </p>
@@ -155,7 +189,7 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
 
 export function AppInstallAndShareSection() {
   const [copied, setCopied] = useState(false);
-  const { isInstalled } = usePWAInstall();
+  const { isInstalled, isEmbeddedIframe } = usePWAInstall();
   const isDevPreview = isDevPreviewEnvironment();
   const shareUrl = getShareableAppUrl();
 
@@ -193,11 +227,19 @@ export function AppInstallAndShareSection() {
                 ? 'Du nutzt bereits die installierte App-Version. Kopiere den Link hier, um ihn direkt an Familie und Gäste per WhatsApp weiterzuleiten.'
                 : 'Speichert euch die Einladung mit Programm, Adresse, Fotos und Musikwünschen als App direkt auf dem Startbildschirm — oder teilt den öffentlichen App-Link per WhatsApp.'}
             </p>
+            {isEmbeddedIframe && (
+              <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 px-3 py-2 mt-2 leading-relaxed">
+                Wichtig für Chrome-Installation: Öffnet die App vor der Installation über den
+                Button im <strong>eigenen Browser-Tab</strong> (außerhalb von AI Studio), damit auf
+                dem Startbildschirm unsere Hochzeitsapp und nicht AI Studio installiert wird.
+              </p>
+            )}
             {isDevPreview ? (
               <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 mt-2 leading-relaxed">
-                Hinweis für den Versand per WhatsApp: Diese Vorschau ist nur für euch sichtbar.
-                Veröffentlicht die App einmalig oben rechts über <strong>Deploy / Share</strong>{' '}
-                (ohne Login-Schranke), und verschickt anschließend die öffentliche App-URL.
+                Hinweis für den Versand per WhatsApp: Diese Bearbeitungs-Vorschau (`ais-dev`) ist
+                nur für euer Google-Konto sichtbar. Startet die App über GitHub (z. B. Render) oder
+                eine öffentliche Freigabe, damit Gäste sie ohne AI-Studio-Umleitung installieren
+                können.
               </p>
             ) : (
               shareUrl && (
