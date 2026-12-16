@@ -11,6 +11,7 @@ import { GuestbookSection } from './components/GuestbookSection';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { LocationAndInfoTabs } from './components/LocationAndInfoTabs';
+import { PasswordGate } from './components/PasswordGate';
 import { PhotoGallerySection } from './components/PhotoGallerySection';
 import { AppInstallAndShareSection, OfflineIndicator } from './components/PWAInstallBanner';
 import { RsvpSection } from './components/RsvpSection';
@@ -25,6 +26,7 @@ import {
   fetchUserMassageRegistration,
   fetchWeddingConfig,
   fetchWeddingPhotos,
+  resolveRedirectAuth,
   saveWeddingConfig,
   signInWithGoogle,
   signOutUser,
@@ -73,7 +75,23 @@ function sanitizeRemoteConfig(remote: WeddingConfig): {
   };
 }
 
+const BROWSER_UNLOCK_STORAGE_KEY = 'tm_wedding_browser_unlocked_v1';
+
+function checkInitialAccess(): boolean {
+  if (typeof window === 'undefined') return true;
+  const isStandalone =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+  if (isStandalone) return true;
+  try {
+    return window.sessionStorage.getItem(BROWSER_UNLOCK_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 function WeddingAppContent() {
+  const [hasAccess, setHasAccess] = useState<boolean>(() => checkInitialAccess());
   const [activeSection, setActiveSection] = useState<'guest' | 'planner'>('guest');
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -99,6 +117,21 @@ function WeddingAppContent() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
+    const mediaQuery = window.matchMedia('(display-mode: standalone)');
+    const handleDisplayChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        setHasAccess(true);
+      }
+    };
+    mediaQuery.addEventListener('change', handleDisplayChange);
+    return () => mediaQuery.removeEventListener('change', handleDisplayChange);
+  }, []);
+
+  useEffect(() => {
+    void resolveRedirectAuth().catch((err) => {
+      setAuthError(err instanceof Error ? err.message : 'Anmeldung fehlgeschlagen.');
+    });
+
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       if (nextUser) {
@@ -263,6 +296,19 @@ function WeddingAppContent() {
     }
   };
 
+  const handleUnlock = () => {
+    try {
+      window.sessionStorage.setItem(BROWSER_UNLOCK_STORAGE_KEY, 'true');
+    } catch {
+      // Ignore storage failures in strict private browsing
+    }
+    setHasAccess(true);
+  };
+
+  if (!hasAccess) {
+    return <PasswordGate coupleNames={config.coupleNames} onUnlock={handleUnlock} />;
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FAFAF8] text-zinc-900">
       <Header
@@ -272,8 +318,18 @@ function WeddingAppContent() {
       />
 
       {authError && (
-        <div className="bg-red-50 border-b border-red-200 px-6 py-3 text-xs text-red-800 text-center">
-          {authError}
+        <div
+          role="alert"
+          className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-lg z-50 bg-red-50 border border-red-300 px-4 py-3 text-xs text-red-900 shadow-lg flex items-start justify-between gap-3"
+        >
+          <span className="leading-relaxed">{authError}</span>
+          <button
+            type="button"
+            onClick={() => setAuthError(null)}
+            className="shrink-0 font-medium underline hover:text-red-700"
+          >
+            Schließen
+          </button>
         </div>
       )}
 

@@ -1,8 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -87,9 +89,70 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+function formatAuthError(error: unknown): Error {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code)
+      : '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+
+  if (code === 'auth/unauthorized-domain') {
+    return new Error(
+      `Google-Anmeldung für „${host}“ noch nicht freigegeben: Bitte „${host}“ in der Firebase Console unter Authentication → Settings → Authorized domains eintragen.`,
+    );
+  }
+  if (code === 'auth/popup-blocked') {
+    return new Error(
+      'Das Anmeldefenster wurde vom Browser blockiert. Bitte Pop-ups zulassen oder erneut versuchen.',
+    );
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return new Error('Anmeldung wurde abgebrochen.');
+  }
+  if (code === 'auth/network-request-failed') {
+    return new Error('Keine Internetverbindung für die Anmeldung.');
+  }
+  return error instanceof Error ? error : new Error('Anmeldung fehlgeschlagen.');
+}
+
+function isStandaloneDisplayMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true
+  );
+}
+
+export async function resolveRedirectAuth(): Promise<User | null> {
+  try {
+    const result = await getRedirectResult(auth);
+    return result?.user ?? null;
+  } catch (error) {
+    throw formatAuthError(error);
+  }
+}
+
+export async function signInWithGoogle(): Promise<User | null> {
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return result.user;
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    const shouldFallbackToRedirect =
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment' ||
+      (isStandaloneDisplayMode() &&
+        (code === 'auth/internal-error' || code === 'auth/cancelled-popup-request'));
+
+    if (shouldFallbackToRedirect) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw formatAuthError(error);
+  }
 }
 
 export async function signOutUser(): Promise<void> {
