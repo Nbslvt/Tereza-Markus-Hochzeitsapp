@@ -80,9 +80,13 @@ export function GuestbookSection({
     try {
       let savedInDb = false;
       if (user) {
-        const created = await createGuestbookEntry(user.uid, trimmedName, relation, trimmedMessage);
-        onEntriesChange([created, ...entries]);
-        savedInDb = true;
+        try {
+          const created = await createGuestbookEntry(user.uid, trimmedName, relation, trimmedMessage);
+          onEntriesChange([created, ...entries]);
+          savedInDb = true;
+        } catch (dbErr) {
+          console.error('Guestbook Firestore save failed (continuing with email):', dbErr);
+        }
       }
 
       const emailResult = await sendWeddingFormEmail({

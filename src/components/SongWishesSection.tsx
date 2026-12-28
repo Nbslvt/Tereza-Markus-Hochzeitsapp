@@ -82,17 +82,21 @@ export function SongWishesSection({
     try {
       let savedInDb = false;
       if (user) {
-        const created = await createSongWish(
-          user.uid,
-          trimmedName,
-          trimmedArtist,
-          trimmedTitle,
-          trimmedNote,
-        );
-        if (isAdmin) {
-          onWishesChange([created, ...wishes]);
+        try {
+          const created = await createSongWish(
+            user.uid,
+            trimmedName,
+            trimmedArtist,
+            trimmedTitle,
+            trimmedNote,
+          );
+          if (isAdmin) {
+            onWishesChange([created, ...wishes]);
+          }
+          savedInDb = true;
+        } catch (dbErr) {
+          console.error('SongWish Firestore save failed (continuing with email):', dbErr);
         }
-        savedInDb = true;
       }
 
       const emailResult = await sendWeddingFormEmail({

@@ -274,27 +274,33 @@ export function RsvpSection({
 
     try {
       let savedInDb = false;
+      let dbError = '';
       if (user) {
-        const saved = await saveUserRsvp(
-          user.uid,
-          {
-            guestName,
-            email,
-            attendance,
-            guestCount: Math.max(1, adultCount + childCount),
-            stayAug27: attendance === 'attending' ? stayAug27 : false,
-            stayAug28: attendance === 'attending' ? stayAug28 : false,
-            adultCount: attendance === 'attending' ? adultCount : 0,
-            childCount: attendance === 'attending' ? childCount : 0,
-            companionNames,
-            dietaryNotes,
-            songWish: existingRsvp?.songWish ?? '',
-            notes,
-          },
-          Boolean(existingRsvp),
-        );
-        setExistingRsvp(saved);
-        savedInDb = true;
+        try {
+          const saved = await saveUserRsvp(
+            user.uid,
+            {
+              guestName,
+              email,
+              attendance,
+              guestCount: Math.max(1, adultCount + childCount),
+              stayAug27: attendance === 'attending' ? stayAug27 : false,
+              stayAug28: attendance === 'attending' ? stayAug28 : false,
+              adultCount: attendance === 'attending' ? adultCount : 0,
+              childCount: attendance === 'attending' ? childCount : 0,
+              companionNames,
+              dietaryNotes,
+              songWish: existingRsvp?.songWish ?? '',
+              notes,
+            },
+            Boolean(existingRsvp),
+          );
+          setExistingRsvp(saved);
+          savedInDb = true;
+        } catch (dbErr) {
+          dbError = dbErr instanceof Error ? dbErr.message : 'App-Speicherung fehlgeschlagen.';
+          console.error('RSVP Firestore save failed (continuing with email):', dbErr);
+        }
       }
 
       const emailResult = await sendNotificationEmail();
@@ -303,12 +309,14 @@ export function RsvpSection({
         const guestConfirmNote = emailResult.guestConfirmationSent
           ? ` Eine Bestätigung wurde außerdem an ${email.trim()} gesendet (bitte ggf. auch im Spam-Ordner nachsehen).`
           : ` Hinweis: Die Bestätigungs-E-Mail an ${email.trim()} konnte nicht automatisch zugestellt werden${emailResult.guestError ? ` (${emailResult.guestError})` : ''}.`;
+        const dbNote = dbError ? ` (Hinweis: Gästelisten-Speicherung in der App übersprungen: ${dbError})` : '';
         setStatusMessage({
-          type: emailResult.guestConfirmationSent ? 'success' : 'warning',
+          type: emailResult.guestConfirmationSent && !dbError ? 'success' : 'warning',
           text:
-            attendance === 'attending'
+            (attendance === 'attending'
               ? `Vielen Dank! Deine Zusage wurde automatisch per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und in der Gästeliste gespeichert' : ''}.${guestConfirmNote}`
-              : `Vielen Dank für deine Rückmeldung! Sie wurde automatisch per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und gespeichert' : ''}.${guestConfirmNote}`,
+              : `Vielen Dank für deine Rückmeldung! Sie wurde automatisch per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und gespeichert' : ''}.${guestConfirmNote}`) +
+            dbNote,
         });
       } else {
         setStatusMessage({

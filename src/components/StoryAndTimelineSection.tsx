@@ -132,18 +132,22 @@ export function StoryAndTimelineSection({
     try {
       let savedInDb = false;
       if (user) {
-        const saved = await saveUserMassageRegistration(
-          user.uid,
-          {
-            guestName: trimmedName,
-            personCount,
-            preferredWindow,
-            notes,
-          },
-          Boolean(massageRegistration),
-        );
-        onMassageChange(saved);
-        savedInDb = true;
+        try {
+          const saved = await saveUserMassageRegistration(
+            user.uid,
+            {
+              guestName: trimmedName,
+              personCount,
+              preferredWindow,
+              notes,
+            },
+            Boolean(massageRegistration),
+          );
+          onMassageChange(saved);
+          savedInDb = true;
+        } catch (dbErr) {
+          console.error('Massage Firestore save failed (continuing with email):', dbErr);
+        }
       }
 
       const emailResult = await sendWeddingFormEmail({
