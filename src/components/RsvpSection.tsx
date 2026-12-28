@@ -118,8 +118,12 @@ export function RsvpSection({
           setAttendance(record.attendance);
           setStayAug27(Boolean(record.stayAug27));
           setStayAug28(Boolean(record.stayAug28));
-          setAdultCount(record.adultCount ?? record.guestCount ?? 1);
-          setChildCount(record.childCount ?? 0);
+          setAdultCount(
+            Math.min(VALIDATION_LIMITS.adultCountMax, Math.max(0, record.adultCount ?? record.guestCount ?? 1)),
+          );
+          setChildCount(
+            Math.min(VALIDATION_LIMITS.childCountMax, Math.max(0, record.childCount ?? 0)),
+          );
           setCompanionNames(record.companionNames);
           setDietaryNotes(record.dietaryNotes);
           setNotes(record.notes);
@@ -552,7 +556,7 @@ export function RsvpSection({
                           onChange={(e) => setAdultCount(Number(e.target.value))}
                           className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 tabular-nums focus:outline-none focus:border-[#244033]"
                         >
-                          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                          {[0, 1, 2, 3, 4].map((n) => (
                             <option key={n} value={n}>
                               {n} {n === 1 ? 'Erwachsener' : 'Erwachsene'}
                             </option>
@@ -573,7 +577,7 @@ export function RsvpSection({
                           onChange={(e) => setChildCount(Number(e.target.value))}
                           className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 tabular-nums focus:outline-none focus:border-[#244033]"
                         >
-                          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                          {[0, 1, 2, 3, 4].map((n) => (
                             <option key={n} value={n}>
                               {n} {n === 1 ? 'Kind' : 'Kinder'}
                             </option>
