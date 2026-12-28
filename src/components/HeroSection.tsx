@@ -102,7 +102,7 @@ export function HeroSection({ config, onJumpTo }: HeroSectionProps) {
                   onClick={() => onJumpTo('rsvp')}
                   className="inline-flex items-center gap-2.5 px-6 py-3.5 bg-[#244033] text-white text-sm font-medium hover:bg-[#1a3026] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244033]"
                 >
-                  <span>Zusagen &amp; Menü wählen</span>
+                  <span>Zusagen</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <a

@@ -50,6 +50,7 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'lechthaler100@gmail.com';
+export const RSVP_NOTIFICATION_EMAIL = 'lechthaler100@gmail.com';
 export const MAIN_WEDDING_ID = 'main';
 
 async function testConnection() {
@@ -386,23 +387,40 @@ export async function saveUserRsvp(
     throw new Error('Ungültige Benutzer-ID.');
   }
 
+  const adultCount = Math.max(
+    VALIDATION_LIMITS.adultCountMin,
+    Math.min(VALIDATION_LIMITS.adultCountMax, Math.round(input.adultCount ?? input.guestCount ?? 1)),
+  );
+  const childCount = Math.max(
+    VALIDATION_LIMITS.childCountMin,
+    Math.min(VALIDATION_LIMITS.childCountMax, Math.round(input.childCount ?? 0)),
+  );
+  const computedTotal = adultCount + childCount;
   const guestCount = Math.max(
     VALIDATION_LIMITS.guestCountMin,
-    Math.min(VALIDATION_LIMITS.guestCountMax, Math.round(input.guestCount)),
+    Math.min(VALIDATION_LIMITS.guestCountMax, computedTotal > 0 ? computedTotal : Math.round(input.guestCount || 1)),
   );
 
-  const sanitizedFields = {
+  const sanitizedFields: Record<string, unknown> = {
     guestName: assertValidLength(input.guestName, 1, VALIDATION_LIMITS.guestNameMax, 'Name'),
     email: assertValidLength(input.email, 3, VALIDATION_LIMITS.emailMax, 'E-Mail-Adresse'),
     attendance: input.attendance,
     guestCount,
-    menuChoice: input.menuChoice,
+    stayAug26: Boolean(input.stayAug26),
+    stayAug27: Boolean(input.stayAug27),
+    stayAug28: Boolean(input.stayAug28),
+    adultCount,
+    childCount,
     companionNames: clampString(input.companionNames, VALIDATION_LIMITS.companionNamesMax),
     dietaryNotes: clampString(input.dietaryNotes, VALIDATION_LIMITS.dietaryNotesMax),
     songWish: clampString(input.songWish, VALIDATION_LIMITS.songWishMax),
     notes: clampString(input.notes, VALIDATION_LIMITS.notesMax),
     updatedAt: serverTimestamp(),
   };
+
+  if (input.menuChoice) {
+    sanitizedFields.menuChoice = input.menuChoice;
+  }
 
   const path = `rsvps/${uid}`;
   try {

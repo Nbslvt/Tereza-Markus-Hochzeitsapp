@@ -28,7 +28,11 @@ export const VALIDATION_LIMITS = {
   guestNameMax: 100,
   emailMax: 160,
   guestCountMin: 1,
-  guestCountMax: 6,
+  guestCountMax: 20,
+  adultCountMin: 0,
+  adultCountMax: 10,
+  childCountMin: 0,
+  childCountMax: 10,
   companionNamesMax: 240,
   dietaryNotesMax: 300,
   songWishMax: 140,
@@ -94,7 +98,12 @@ export interface RsvpRecord {
   email: string;
   attendance: AttendanceStatus;
   guestCount: number;
-  menuChoice: MenuChoice;
+  menuChoice?: MenuChoice;
+  stayAug26?: boolean;
+  stayAug27?: boolean;
+  stayAug28?: boolean;
+  adultCount?: number;
+  childCount?: number;
   companionNames: string;
   dietaryNotes: string;
   songWish: string;

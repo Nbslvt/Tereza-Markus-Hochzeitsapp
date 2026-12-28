@@ -42,12 +42,6 @@ interface CouplePlannerSectionProps {
 type PlannerTab = 'guests' | 'activities' | 'settings';
 type RsvpFilter = 'all' | AttendanceStatus;
 
-const MENU_LABEL: Record<RsvpRecord['menuChoice'], string> = {
-  classic: 'Klassisch',
-  vegetarian: 'Vegetarisch',
-  vegan: 'Vegan',
-};
-
 export function CouplePlannerSection({
   user,
   isAdmin,
@@ -126,23 +120,45 @@ export function CouplePlannerSection({
 
   const stats = useMemo(() => {
     let confirmedGuests = 0;
+    let confirmedAdults = 0;
+    let confirmedChildren = 0;
     let confirmedParties = 0;
     let declinedParties = 0;
-    let plantBasedCount = 0;
+    let stay26 = 0;
+    let stay27 = 0;
+    let stay28 = 0;
 
     rsvps.forEach((row) => {
       if (row.attendance === 'attending') {
+        const adults = row.adultCount ?? row.guestCount;
+        const children = row.childCount ?? 0;
+        const total =
+          row.adultCount !== undefined || row.childCount !== undefined
+            ? adults + children
+            : row.guestCount;
+
         confirmedParties += 1;
-        confirmedGuests += row.guestCount;
-        if (row.menuChoice === 'vegetarian' || row.menuChoice === 'vegan') {
-          plantBasedCount += row.guestCount;
-        }
+        confirmedAdults += adults;
+        confirmedChildren += children;
+        confirmedGuests += total;
+        if (row.stayAug26) stay26 += total;
+        if (row.stayAug27) stay27 += total;
+        if (row.stayAug28) stay28 += total;
       } else {
         declinedParties += 1;
       }
     });
 
-    return { confirmedGuests, confirmedParties, declinedParties, plantBasedCount };
+    return {
+      confirmedGuests,
+      confirmedAdults,
+      confirmedChildren,
+      confirmedParties,
+      declinedParties,
+      stay26,
+      stay27,
+      stay28,
+    };
   }, [rsvps]);
 
   const filteredRsvps = useMemo(() => {
@@ -191,8 +207,12 @@ export function CouplePlannerSection({
       'E-Mail',
       'Status',
       'Personen',
+      'Erwachsene',
+      'Kinder',
+      'Übernachtung 26.08.',
+      'Übernachtung 27.08.',
+      'Übernachtung 28.08.',
       'Begleitpersonen',
-      'Menü',
       'Allergien',
       'Musikwunsch',
       'Tisch',
@@ -204,8 +224,12 @@ export function CouplePlannerSection({
       r.email,
       r.attendance === 'attending' ? 'Zugesagt' : 'Abgesagt',
       r.guestCount,
+      r.adultCount ?? r.guestCount,
+      r.childCount ?? 0,
+      r.stayAug26 ? 'Ja' : 'Nein',
+      r.stayAug27 ? 'Ja' : 'Nein',
+      r.stayAug28 ? 'Ja' : 'Nein',
       r.companionNames,
-      MENU_LABEL[r.menuChoice],
       r.dietaryNotes,
       r.songWish,
       r.tableAssignment || '',
@@ -371,7 +395,7 @@ export function CouplePlannerSection({
             </h2>
             <p className="text-sm text-zinc-600 leading-relaxed">
               Du bist aktuell als <span className="font-medium text-zinc-900">{user.email}</span>{' '}
-              angemeldet. Die vollständige Gästeliste und Menüplanung ist aus Datenschutzgründen
+              angemeldet. Die vollständige Gästeliste und Übernachtungsplanung ist aus Datenschutzgründen
               ausschließlich für das Brautpaar-Konto freigeschaltet.
             </p>
             <button
@@ -391,6 +415,9 @@ export function CouplePlannerSection({
                 <p className="font-serif text-3xl font-medium text-zinc-900 tabular-nums">
                   {stats.confirmedGuests}
                 </p>
+                <p className="text-[11px] text-zinc-500 mt-1 tabular-nums">
+                  {stats.confirmedAdults} Erw. · {stats.confirmedChildren} Ki.
+                </p>
               </div>
               <div>
                 <p className="text-xs text-zinc-500 mb-1">Zusagen (Haushalte)</p>
@@ -405,9 +432,9 @@ export function CouplePlannerSection({
                 </p>
               </div>
               <div>
-                <p className="text-xs text-zinc-500 mb-1">Vegetarisch &amp; Vegan</p>
+                <p className="text-xs text-zinc-500 mb-1">Übernachtungen (26./27./28.)</p>
                 <p className="font-serif text-3xl font-medium text-zinc-900 tabular-nums">
-                  {stats.plantBasedCount}
+                  {stats.stay26} / {stats.stay27} / {stats.stay28}
                 </p>
               </div>
             </div>
@@ -519,7 +546,7 @@ export function CouplePlannerSection({
                           <th className="py-3 pr-4">Gast &amp; Begleitung</th>
                           <th className="py-3 px-4">Status</th>
                           <th className="py-3 px-4 text-right">Pers.</th>
-                          <th className="py-3 px-4">Menü &amp; Hinweise</th>
+                          <th className="py-3 px-4">Erw. / Ki. &amp; Übernachtung</th>
                           <th className="py-3 px-4">Musikwunsch</th>
                           <th className="py-3 px-4">Tisch</th>
                           <th className="py-3 pl-4 text-right">Aktion</th>
@@ -552,9 +579,25 @@ export function CouplePlannerSection({
                               {row.attendance === 'attending' ? row.guestCount : 0}
                             </td>
                             <td className="py-4 px-4">
-                              <p className="text-xs font-medium text-zinc-800">
-                                {MENU_LABEL[row.menuChoice]}
-                              </p>
+                              {row.attendance === 'attending' ? (
+                                <>
+                                  <p className="text-xs font-medium text-zinc-800 tabular-nums">
+                                    {row.adultCount ?? row.guestCount} Erw. · {row.childCount ?? 0} Ki.
+                                  </p>
+                                  <p className="text-xs text-zinc-600 mt-0.5 tabular-nums">
+                                    Übernachtung:{' '}
+                                    {[
+                                      row.stayAug26 ? '26.08.' : null,
+                                      row.stayAug27 ? '27.08.' : null,
+                                      row.stayAug28 ? '28.08.' : null,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(', ') || 'Nein'}
+                                  </p>
+                                </>
+                              ) : (
+                                <p className="text-xs text-zinc-500">—</p>
+                              )}
                               {row.dietaryNotes && (
                                 <p className="text-xs text-zinc-600 mt-0.5">{row.dietaryNotes}</p>
                               )}

@@ -120,7 +120,6 @@ service cloud.firestore {
         'email',
         'attendance',
         'guestCount',
-        'menuChoice',
         'companionNames',
         'dietaryNotes',
         'songWish',
@@ -135,6 +134,11 @@ service cloud.firestore {
         'attendance',
         'guestCount',
         'menuChoice',
+        'stayAug26',
+        'stayAug27',
+        'stayAug28',
+        'adultCount',
+        'childCount',
         'companionNames',
         'dietaryNotes',
         'songWish',
@@ -147,8 +151,13 @@ service cloud.firestore {
       data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 100 &&
       data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
       data.attendance in ['attending', 'declined'] &&
-      data.guestCount is int && data.guestCount >= 1 && data.guestCount <= 6 &&
-      data.menuChoice in ['classic', 'vegetarian', 'vegan'] &&
+      data.guestCount is int && data.guestCount >= 1 && data.guestCount <= 20 &&
+      (!('menuChoice' in data) || data.menuChoice in ['classic', 'vegetarian', 'vegan']) &&
+      (!('stayAug26' in data) || data.stayAug26 is bool) &&
+      (!('stayAug27' in data) || data.stayAug27 is bool) &&
+      (!('stayAug28' in data) || data.stayAug28 is bool) &&
+      (!('adultCount' in data) || (data.adultCount is int && data.adultCount >= 0 && data.adultCount <= 10)) &&
+      (!('childCount' in data) || (data.childCount is int && data.childCount >= 0 && data.childCount <= 10)) &&
       data.companionNames is string && data.companionNames.size() <= 240 &&
       data.dietaryNotes is string && data.dietaryNotes.size() <= 300 &&
       data.songWish is string && data.songWish.size() <= 140 &&
@@ -360,6 +369,11 @@ service cloud.firestore {
               'attendance',
               'guestCount',
               'menuChoice',
+              'stayAug26',
+              'stayAug27',
+              'stayAug28',
+              'adultCount',
+              'childCount',
               'companionNames',
               'dietaryNotes',
               'songWish',

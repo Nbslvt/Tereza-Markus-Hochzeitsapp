@@ -1,10 +1,14 @@
 import type { User } from 'firebase/auth';
-import { CheckCircle2, LogIn, LogOut, Trash2, XCircle } from 'lucide-react';
+import { CheckCircle2, LogIn, LogOut, Mail, Send, Trash2, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { deleteUserRsvp, fetchUserRsvp, saveUserRsvp } from '../lib/firebase';
+import {
+  deleteUserRsvp,
+  fetchUserRsvp,
+  RSVP_NOTIFICATION_EMAIL,
+  saveUserRsvp,
+} from '../lib/firebase';
 import {
   type AttendanceStatus,
-  type MenuChoice,
   type RsvpRecord,
   VALIDATION_LIMITS,
   type WeddingConfig,
@@ -18,23 +22,54 @@ interface RsvpSectionProps {
   onSignOut: () => Promise<void>;
 }
 
-const MENU_OPTIONS: { id: MenuChoice; label: string; detail: string }[] = [
-  {
-    id: 'classic',
-    label: 'Klassisches Menü',
-    detail: 'Rinderfilet an Kräuterjus mit Sommergemüse',
-  },
-  {
-    id: 'vegetarian',
-    label: 'Vegetarisches Menü',
-    detail: 'Geröstetes Steinpilzrisotto mit altem Parmesan',
-  },
-  {
-    id: 'vegan',
-    label: 'Veganes Menü',
-    detail: 'Gebackener Spitzkohl mit Trüffel-Jus & Belugalinsen',
-  },
-];
+interface YesNoToggleProps {
+  idPrefix: string;
+  label: string;
+  sublabel: string;
+  value: boolean;
+  onChange: (next: boolean) => void;
+}
+
+function YesNoToggle({ idPrefix, label, sublabel, value, onChange }: YesNoToggleProps) {
+  return (
+    <div className="border border-zinc-200 bg-[#FAFAF8] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <p className="text-sm font-medium text-zinc-900">{label}</p>
+        <p className="text-xs text-zinc-500">{sublabel}</p>
+      </div>
+      <div
+        role="radiogroup"
+        aria-label={label}
+        className="inline-flex border border-zinc-300 bg-white shrink-0"
+      >
+        <button
+          id={`${idPrefix}-yes`}
+          type="button"
+          role="radio"
+          aria-checked={value}
+          onClick={() => onChange(true)}
+          className={`px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+            value ? 'bg-[#244033] text-white' : 'text-zinc-700 hover:bg-zinc-50'
+          }`}
+        >
+          Ja
+        </button>
+        <button
+          id={`${idPrefix}-no`}
+          type="button"
+          role="radio"
+          aria-checked={!value}
+          onClick={() => onChange(false)}
+          className={`px-4 py-2 text-xs font-medium border-l border-zinc-300 transition-colors whitespace-nowrap ${
+            !value ? 'bg-zinc-900 text-white' : 'text-zinc-700 hover:bg-zinc-50'
+          }`}
+        >
+          Nein
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function RsvpSection({
   config,
@@ -47,15 +82,19 @@ export function RsvpSection({
   const [saving, setSaving] = useState(false);
   const [existingRsvp, setExistingRsvp] = useState<RsvpRecord | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
-    type: 'success' | 'error';
+    type: 'success' | 'warning' | 'error';
     text: string;
+    mailtoHref?: string;
   } | null>(null);
 
   const [guestName, setGuestName] = useState('');
   const [email, setEmail] = useState('');
   const [attendance, setAttendance] = useState<AttendanceStatus>('attending');
-  const [guestCount, setGuestCount] = useState(1);
-  const [menuChoice, setMenuChoice] = useState<MenuChoice>('classic');
+  const [stayAug26, setStayAug26] = useState(false);
+  const [stayAug27, setStayAug27] = useState(false);
+  const [stayAug28, setStayAug28] = useState(false);
+  const [adultCount, setAdultCount] = useState(1);
+  const [childCount, setChildCount] = useState(0);
   const [companionNames, setCompanionNames] = useState('');
   const [dietaryNotes, setDietaryNotes] = useState('');
   const [songWish, setSongWish] = useState('');
@@ -65,14 +104,11 @@ export function RsvpSection({
     if (!authReady) return;
     if (!user) {
       setExistingRsvp(null);
-      setGuestName('');
-      setEmail('');
       return;
     }
 
     let cancelled = false;
     setLoading(true);
-    setStatusMessage(null);
 
     fetchUserRsvp(user.uid)
       .then((record) => {
@@ -82,31 +118,24 @@ export function RsvpSection({
           setGuestName(record.guestName);
           setEmail(record.email);
           setAttendance(record.attendance);
-          setGuestCount(record.guestCount);
-          setMenuChoice(record.menuChoice);
+          setStayAug26(Boolean(record.stayAug26));
+          setStayAug27(Boolean(record.stayAug27));
+          setStayAug28(Boolean(record.stayAug28));
+          setAdultCount(record.adultCount ?? record.guestCount ?? 1);
+          setChildCount(record.childCount ?? 0);
           setCompanionNames(record.companionNames);
           setDietaryNotes(record.dietaryNotes);
           setSongWish(record.songWish);
           setNotes(record.notes);
         } else {
           setExistingRsvp(null);
-          setGuestName(user.displayName || '');
-          setEmail(user.email || '');
-          setAttendance('attending');
-          setGuestCount(1);
-          setMenuChoice('classic');
-          setCompanionNames('');
-          setDietaryNotes('');
-          setSongWish('');
-          setNotes('');
+          setGuestName((prev) => prev || user.displayName || '');
+          setEmail((prev) => prev || user.email || '');
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          setStatusMessage({
-            type: 'error',
-            text: err instanceof Error ? err.message : 'RSVP konnte nicht geladen werden.',
-          });
+          console.error('Could not load RSVP:', err);
         }
       })
       .finally(() => {
@@ -118,40 +147,183 @@ export function RsvpSection({
     };
   }, [authReady, user]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) return;
-    setSaving(true);
-    setStatusMessage(null);
+  const totalGuests = attendance === 'attending' ? adultCount + childCount : 0;
+
+  const buildMailtoHref = () => {
+    const subject =
+      attendance === 'attending'
+        ? `Hochzeits-Zusage: ${guestName.trim()} (${totalGuests} Pers.)`
+        : `Hochzeits-Absage: ${guestName.trim()}`;
+
+    const lines = [
+      `Hochzeits-Rückmeldung für ${config.coupleNames}`,
+      `Status: ${attendance === 'attending' ? 'Zusage' : 'Leider verhindert'}`,
+      `Name: ${guestName.trim()}`,
+      `E-Mail: ${email.trim()}`,
+    ];
+
+    if (attendance === 'attending') {
+      lines.push(
+        `Anzahl Erwachsene: ${adultCount}`,
+        `Anzahl Kinder: ${childCount}`,
+        `Gesamtpersonen: ${totalGuests}`,
+        `Übernachtung 26.08.2027: ${stayAug26 ? 'Ja' : 'Nein'}`,
+        `Übernachtung 27.08.2027: ${stayAug27 ? 'Ja' : 'Nein'}`,
+        `Übernachtung 28.08.2027: ${stayAug28 ? 'Ja' : 'Nein'}`,
+      );
+      if (companionNames.trim()) lines.push(`Begleitpersonen: ${companionNames.trim()}`);
+      if (dietaryNotes.trim()) lines.push(`Allergien / Hinweise: ${dietaryNotes.trim()}`);
+      if (songWish.trim()) lines.push(`Musikwunsch: ${songWish.trim()}`);
+    }
+    if (notes.trim()) lines.push(`Nachricht: ${notes.trim()}`);
+
+    return `mailto:${RSVP_NOTIFICATION_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
+  };
+
+  const sendNotificationEmail = async (): Promise<{
+    sent: boolean;
+    needsActivation: boolean;
+    errorText?: string;
+  }> => {
+    const payload = {
+      _subject:
+        attendance === 'attending'
+          ? `Hochzeits-Zusage: ${guestName.trim()} (${adultCount} Erw., ${childCount} Ki.)`
+          : `Hochzeits-Absage: ${guestName.trim()}`,
+      _replyto: email.trim(),
+      _template: 'table',
+      _captcha: 'false',
+      Status: attendance === 'attending' ? 'Zusage' : 'Absage',
+      Name: guestName.trim(),
+      'E-Mail': email.trim(),
+      'Anzahl Erwachsene': attendance === 'attending' ? String(adultCount) : '0',
+      'Anzahl Kinder': attendance === 'attending' ? String(childCount) : '0',
+      Gesamtpersonen: attendance === 'attending' ? String(totalGuests) : '0',
+      'Übernachtung 26.08.2027':
+        attendance === 'attending' ? (stayAug26 ? 'Ja' : 'Nein') : '—',
+      'Übernachtung 27.08.2027':
+        attendance === 'attending' ? (stayAug27 ? 'Ja' : 'Nein') : '—',
+      'Übernachtung 28.08.2027':
+        attendance === 'attending' ? (stayAug28 ? 'Ja' : 'Nein') : '—',
+      Begleitpersonen: companionNames.trim() || '—',
+      'Allergien / Hinweise': dietaryNotes.trim() || '—',
+      Musikwunsch: songWish.trim() || '—',
+      Nachricht: notes.trim() || '—',
+    };
 
     try {
-      const saved = await saveUserRsvp(
-        user.uid,
-        {
-          guestName,
-          email,
-          attendance,
-          guestCount,
-          menuChoice,
-          companionNames,
-          dietaryNotes,
-          songWish,
-          notes,
+      const response = await fetch(`https://formsubmit.co/ajax/${RSVP_NOTIFICATION_EMAIL}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
         },
-        Boolean(existingRsvp),
-      );
-      setExistingRsvp(saved);
-      setStatusMessage({
-        type: 'success',
-        text:
-          attendance === 'attending'
-            ? 'Vielen Dank! Deine Zusage und Menüauswahl wurden gespeichert.'
-            : 'Vielen Dank für deine Rückmeldung. Schade, dass du nicht dabei sein kannst.',
+        body: JSON.stringify(payload),
       });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        success?: string | boolean;
+        message?: string;
+      };
+      const message = String(data.message || '');
+      const isOk = data.success === true || data.success === 'true';
+
+      if (isOk) {
+        return { sent: true, needsActivation: false };
+      }
+      if (/activat|confirm/i.test(message)) {
+        return { sent: false, needsActivation: true };
+      }
+      return {
+        sent: false,
+        needsActivation: false,
+        errorText: message || 'E-Mail konnte gerade nicht automatisch zugestellt werden.',
+      };
+    } catch {
+      return {
+        sent: false,
+        needsActivation: false,
+        errorText: 'Keine Verbindung zum E-Mail-Dienst.',
+      };
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!guestName.trim() || !email.trim()) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Bitte gib deinen Namen und deine E-Mail-Adresse ein.',
+      });
+      return;
+    }
+
+    if (attendance === 'attending' && adultCount + childCount < 1) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Bitte gib mindestens 1 Person (Erwachsene oder Kinder) an.',
+      });
+      return;
+    }
+
+    setSaving(true);
+    setStatusMessage(null);
+    const mailtoHref = buildMailtoHref();
+
+    try {
+      let savedInDb = false;
+      if (user) {
+        const saved = await saveUserRsvp(
+          user.uid,
+          {
+            guestName,
+            email,
+            attendance,
+            guestCount: Math.max(1, adultCount + childCount),
+            stayAug26: attendance === 'attending' ? stayAug26 : false,
+            stayAug27: attendance === 'attending' ? stayAug27 : false,
+            stayAug28: attendance === 'attending' ? stayAug28 : false,
+            adultCount: attendance === 'attending' ? adultCount : 0,
+            childCount: attendance === 'attending' ? childCount : 0,
+            companionNames,
+            dietaryNotes,
+            songWish,
+            notes,
+          },
+          Boolean(existingRsvp),
+        );
+        setExistingRsvp(saved);
+        savedInDb = true;
+      }
+
+      const emailResult = await sendNotificationEmail();
+
+      if (emailResult.sent) {
+        setStatusMessage({
+          type: 'success',
+          text:
+            attendance === 'attending'
+              ? `Vielen Dank! Deine Zusage wurde automatisch per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und in der Gästeliste gespeichert' : ''}.`
+              : `Vielen Dank für deine Rückmeldung! Sie wurde automatisch per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und gespeichert' : ''}.`,
+        });
+      } else if (emailResult.needsActivation) {
+        setStatusMessage({
+          type: 'warning',
+          text: `Der automatische E-Mail-Versand wurde angestoßen. Da dies die erste Nachricht ist, wurde einmalig ein Aktivierungslink an ${RSVP_NOTIFICATION_EMAIL} gesendet — bitte dort kurz bestätigen. Du kannst die Rückmeldung zusätzlich auch direkt per Mail-App senden:`,
+          mailtoHref,
+        });
+      } else {
+        setStatusMessage({
+          type: 'warning',
+          text: `${savedInDb ? 'Deine Rückmeldung wurde in der App gespeichert. ' : ''}${emailResult.errorText ?? 'Automatischer E-Mail-Versand derzeit nicht erreichbar.'} Bitte sende sie zur Sicherheit kurz über dein E-Mail-Programm:`,
+          mailtoHref,
+        });
+      }
     } catch (err) {
       setStatusMessage({
         type: 'error',
         text: err instanceof Error ? err.message : 'Speichern fehlgeschlagen.',
+        mailtoHref,
       });
     } finally {
       setSaving(false);
@@ -167,7 +339,7 @@ export function RsvpSection({
       setExistingRsvp(null);
       setStatusMessage({
         type: 'success',
-        text: 'Deine Rückmeldung wurde entfernt.',
+        text: 'Deine gespeicherte Rückmeldung wurde entfernt.',
       });
     } catch (err) {
       setStatusMessage({
@@ -193,63 +365,65 @@ export function RsvpSection({
                 Seid ihr dabei?
               </h2>
               <p className="text-sm text-zinc-600 leading-relaxed max-w-[44ch]">
-                Bitte gebt uns über das Formular Bescheid, mit wie vielen Personen ihr kommt,
-                welches Menü ihr bevorzugt und ob wir Allergien berücksichtigen dürfen. Ihr könnt
-                eure Angaben bis zur Frist jederzeit aktualisieren.
+                Bitte gebt uns kurz über das Formular Bescheid, mit wie vielen Erwachsenen und
+                Kindern ihr kommt und an welchen Nächten (26., 27. oder 28. August) ihr eine
+                Übernachtung benötigt. Eure Antwort wird automatisch per E-Mail an{' '}
+                <span className="font-medium text-zinc-900">{RSVP_NOTIFICATION_EMAIL}</span>{' '}
+                geschickt.
               </p>
             </div>
 
             <div className="border-t border-zinc-200 pt-6 space-y-3 text-sm text-zinc-700">
-              <p className="text-xs text-zinc-500">Hinweise zur Anmeldung</p>
+              <p className="text-xs text-zinc-500">Direkt &amp; unkompliziert</p>
               <p className="leading-relaxed">
-                Für eine geschützte Zuordnung eurer persönlichen Daten erfolgt die Rückmeldung über
-                eure verifizierte Google-Anmeldung. Eure Kontaktdaten und Menüwünsche sind
-                ausschließlich für euch und das Brautpaar sichtbar.
+                Ihr könnt das Formular direkt ohne Anmeldung ausfüllen und absenden. Wenn ihr eure
+                Zusage zusätzlich dauerhaft in der App-Gästeliste speichern und später bearbeiten
+                möchtet, könnt ihr euch optional mit Google anmelden.
               </p>
             </div>
           </div>
 
           {/* Right Form Card */}
           <div className="lg:col-span-7 bg-white border border-zinc-200 p-8 lg:p-10">
-            {!authReady || loading ? (
+            {loading ? (
               <div className="py-12 text-center text-sm text-zinc-500">
                 Rückmeldestatus wird geladen…
-              </div>
-            ) : !user ? (
-              <div className="py-6 space-y-6">
-                <div>
-                  <h3 className="font-serif text-2xl font-medium text-zinc-900 mb-2">
-                    Anmelden, um Zusage einzutragen
-                  </h3>
-                  <p className="text-sm text-zinc-600 leading-relaxed">
-                    Melde dich mit einem Klick über Google an, um deine persönliche Einladung
-                    abzurufen oder deine Rückmeldung zu bearbeiten.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void onSignIn()}
-                  className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 bg-[#244033] text-white text-sm font-medium hover:bg-[#1a3026] transition-colors whitespace-nowrap"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>Mit Google anmelden &amp; zusagen</span>
-                </button>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-zinc-200">
-                  <div>
-                    <p className="text-xs text-zinc-500">Angemeldet als</p>
-                    <p className="text-sm font-medium text-zinc-900">{user.email}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void onSignOut()}
-                    className="inline-flex items-center gap-1.5 text-xs text-zinc-600 hover:text-zinc-900 underline underline-offset-4 whitespace-nowrap shrink-0"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Abmelden</span>
-                  </button>
+                  {user ? (
+                    <>
+                      <div>
+                        <p className="text-xs text-zinc-500">Angemeldet als</p>
+                        <p className="text-sm font-medium text-zinc-900">{user.email}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void onSignOut()}
+                        className="inline-flex items-center gap-1.5 text-xs text-zinc-600 hover:text-zinc-900 underline underline-offset-4 whitespace-nowrap shrink-0"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Abmelden</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-xs text-zinc-500">
+                        Wird direkt an <span className="text-zinc-800">{RSVP_NOTIFICATION_EMAIL}</span> gesendet
+                      </p>
+                      {authReady && (
+                        <button
+                          type="button"
+                          onClick={() => void onSignIn()}
+                          className="inline-flex items-center gap-1.5 text-xs text-[#244033] hover:text-[#1a3026] underline underline-offset-4 whitespace-nowrap shrink-0"
+                        >
+                          <LogIn className="w-3.5 h-3.5" />
+                          <span>Optional mit Google anmelden</span>
+                        </button>
+                      )}
+                    </>
+                  )}
                 </div>
 
                 {existingRsvp && (
@@ -263,9 +437,7 @@ export function RsvpSection({
                       <p className="font-medium text-zinc-900">
                         Aktueller Status:{' '}
                         {existingRsvp.attendance === 'attending'
-                          ? `Zugesagt (${existingRsvp.guestCount} ${
-                              existingRsvp.guestCount === 1 ? 'Person' : 'Personen'
-                            })`
+                          ? `Zugesagt (${existingRsvp.adultCount ?? existingRsvp.guestCount} Erw.${existingRsvp.childCount ? `, ${existingRsvp.childCount} Ki.` : ''})`
                           : 'Leider abgesagt'}
                       </p>
                       {existingRsvp.tableAssignment && (
@@ -280,13 +452,24 @@ export function RsvpSection({
                 {statusMessage && (
                   <div
                     role="status"
-                    className={`border p-4 text-sm ${
+                    className={`border p-4 text-sm space-y-3 ${
                       statusMessage.type === 'success'
                         ? 'border-[#244033]/30 bg-emerald-50/40 text-[#1a3026]'
-                        : 'border-red-300 bg-red-50 text-red-900'
+                        : statusMessage.type === 'warning'
+                          ? 'border-amber-300 bg-amber-50 text-amber-950'
+                          : 'border-red-300 bg-red-50 text-red-900'
                     }`}
                   >
-                    {statusMessage.text}
+                    <p>{statusMessage.text}</p>
+                    {statusMessage.mailtoHref && (
+                      <a
+                        href={statusMessage.mailtoHref}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Per E-Mail-App senden</span>
+                      </a>
+                    )}
                   </div>
                 )}
 
@@ -356,6 +539,7 @@ export function RsvpSection({
                       maxLength={VALIDATION_LIMITS.emailMax}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@beispiel.de"
                       className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                     />
                   </div>
@@ -363,23 +547,24 @@ export function RsvpSection({
 
                 {attendance === 'attending' && (
                   <>
+                    {/* Adults & Children Counts */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                       <div>
                         <label
-                          htmlFor="rsvp-count"
+                          htmlFor="rsvp-adults"
                           className="block text-xs font-medium text-zinc-700 mb-1.5"
                         >
-                          Anzahl Personen
+                          Anzahl Erwachsene *
                         </label>
                         <select
-                          id="rsvp-count"
-                          value={guestCount}
-                          onChange={(e) => setGuestCount(Number(e.target.value))}
+                          id="rsvp-adults"
+                          value={adultCount}
+                          onChange={(e) => setAdultCount(Number(e.target.value))}
                           className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 tabular-nums focus:outline-none focus:border-[#244033]"
                         >
-                          {[1, 2, 3, 4, 5, 6].map((n) => (
+                          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                             <option key={n} value={n}>
-                              {n} {n === 1 ? 'Person' : 'Personen'}
+                              {n} {n === 1 ? 'Erwachsener' : 'Erwachsene'}
                             </option>
                           ))}
                         </select>
@@ -387,45 +572,68 @@ export function RsvpSection({
 
                       <div>
                         <label
-                          htmlFor="rsvp-companions"
+                          htmlFor="rsvp-children"
                           className="block text-xs font-medium text-zinc-700 mb-1.5"
                         >
-                          Namen der Begleitpersonen
+                          Anzahl Kinder
                         </label>
-                        <input
-                          id="rsvp-companions"
-                          type="text"
-                          maxLength={VALIDATION_LIMITS.companionNamesMax}
-                          value={companionNames}
-                          onChange={(e) => setCompanionNames(e.target.value)}
-                          placeholder="Falls mehr als 1 Person"
-                          className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
-                        />
+                        <select
+                          id="rsvp-children"
+                          value={childCount}
+                          onChange={(e) => setChildCount(Number(e.target.value))}
+                          className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 tabular-nums focus:outline-none focus:border-[#244033]"
+                        >
+                          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                            <option key={n} value={n}>
+                              {n} {n === 1 ? 'Kind' : 'Kinder'}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
 
-                    {/* Menu Choice */}
+                    {/* Overnight Stay Ja / Nein per Date */}
+                    <div className="space-y-2.5">
+                      <p className="text-xs font-medium text-zinc-700">Übernachtung</p>
+                      <YesNoToggle
+                        idPrefix="stay-26"
+                        label="Übernachtung am 26. August 2027"
+                        sublabel="Donnerstag auf Freitag"
+                        value={stayAug26}
+                        onChange={setStayAug26}
+                      />
+                      <YesNoToggle
+                        idPrefix="stay-27"
+                        label="Übernachtung am 27. August 2027"
+                        sublabel="Freitag auf Samstag"
+                        value={stayAug27}
+                        onChange={setStayAug27}
+                      />
+                      <YesNoToggle
+                        idPrefix="stay-28"
+                        label="Übernachtung am 28. August 2027"
+                        sublabel="Samstag auf Sonntag"
+                        value={stayAug28}
+                        onChange={setStayAug28}
+                      />
+                    </div>
+
                     <div>
-                      <label className="block text-xs font-medium text-zinc-700 mb-2">
-                        Bevorzugtes Abendmenü
+                      <label
+                        htmlFor="rsvp-companions"
+                        className="block text-xs font-medium text-zinc-700 mb-1.5"
+                      >
+                        Namen der Begleitpersonen / Kinder (optional)
                       </label>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        {MENU_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => setMenuChoice(opt.id)}
-                            className={`p-3.5 border text-left transition-colors ${
-                              menuChoice === opt.id
-                                ? 'border-[#244033] bg-[#FAFAF8]'
-                                : 'border-zinc-200 bg-white hover:border-zinc-300'
-                            }`}
-                          >
-                            <p className="text-xs font-semibold text-zinc-900 mb-1">{opt.label}</p>
-                            <p className="text-xs text-zinc-500 leading-snug">{opt.detail}</p>
-                          </button>
-                        ))}
-                      </div>
+                      <input
+                        id="rsvp-companions"
+                        type="text"
+                        maxLength={VALIDATION_LIMITS.companionNamesMax}
+                        value={companionNames}
+                        onChange={(e) => setCompanionNames(e.target.value)}
+                        placeholder="Falls mehr als 1 Person"
+                        className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                      />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -434,7 +642,7 @@ export function RsvpSection({
                           htmlFor="rsvp-dietary"
                           className="block text-xs font-medium text-zinc-700 mb-1.5"
                         >
-                          Allergien &amp; Unverträglichkeiten
+                          Allergien &amp; Hinweise
                         </label>
                         <input
                           id="rsvp-dietary"
@@ -442,7 +650,7 @@ export function RsvpSection({
                           maxLength={VALIDATION_LIMITS.dietaryNotesMax}
                           value={dietaryNotes}
                           onChange={(e) => setDietaryNotes(e.target.value)}
-                          placeholder="z. B. Laktosefrei, Nussallergie"
+                          placeholder="z. B. Laktosefrei, Kinderbett"
                           className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                         />
                       </div>
@@ -493,7 +701,7 @@ export function RsvpSection({
                     maxLength={VALIDATION_LIMITS.notesMax}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Optionaler Hinweis zu Shuttle, Kinderstuhl oder persönlichen Worten…"
+                    placeholder="Optionaler Hinweis oder persönliche Worte…"
                     className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
@@ -502,16 +710,19 @@ export function RsvpSection({
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-6 py-3 bg-[#244033] text-white text-sm font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 px-6 py-3 bg-[#244033] text-white text-sm font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
                   >
-                    {saving
-                      ? 'Wird gespeichert…'
-                      : existingRsvp
-                        ? 'Rückmeldung aktualisieren'
-                        : 'Rückmeldung absenden'}
+                    <Send className="w-4 h-4" />
+                    <span>
+                      {saving
+                        ? 'Wird gesendet…'
+                        : existingRsvp
+                          ? 'Zusage aktualisieren'
+                          : 'Zusagen'}
+                    </span>
                   </button>
 
-                  {existingRsvp && (
+                  {user && existingRsvp && (
                     <button
                       type="button"
                       disabled={saving}

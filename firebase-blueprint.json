@@ -185,6 +185,26 @@
           "type": "string",
           "enum": ["classic", "vegetarian", "vegan"]
         },
+        "stayAug26": {
+          "type": "boolean",
+          "description": "Overnight stay requested for August 26, 2027."
+        },
+        "stayAug27": {
+          "type": "boolean",
+          "description": "Overnight stay requested for August 27, 2027."
+        },
+        "stayAug28": {
+          "type": "boolean",
+          "description": "Overnight stay requested for August 28, 2027."
+        },
+        "adultCount": {
+          "type": "integer",
+          "description": "Number of attending adults (0-10)."
+        },
+        "childCount": {
+          "type": "integer",
+          "description": "Number of attending children (0-10)."
+        },
         "companionNames": {
           "type": "string",
           "maxLength": 240
@@ -220,7 +240,6 @@
         "email",
         "attendance",
         "guestCount",
-        "menuChoice",
         "companionNames",
         "dietaryNotes",
         "songWish",
