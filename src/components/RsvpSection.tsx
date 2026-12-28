@@ -182,6 +182,7 @@ export function RsvpSection({
   const sendNotificationEmail = async (): Promise<{
     sent: boolean;
     guestConfirmationSent: boolean;
+    guestError?: string;
     notConfigured: boolean;
     errorText?: string;
   }> => {
@@ -221,6 +222,7 @@ export function RsvpSection({
       const data = (await response.json().catch(() => ({}))) as {
         ok?: boolean;
         guestConfirmationSent?: boolean;
+        guestError?: string;
         error?: string;
       };
 
@@ -228,6 +230,7 @@ export function RsvpSection({
         return {
           sent: true,
           guestConfirmationSent: Boolean(data.guestConfirmationSent),
+          guestError: data.guestError,
           notConfigured: false,
         };
       }
@@ -298,10 +301,10 @@ export function RsvpSection({
 
       if (emailResult.sent) {
         const guestConfirmNote = emailResult.guestConfirmationSent
-          ? ` Eine Bestätigung wurde außerdem an ${email.trim()} gesendet.`
-          : '';
+          ? ` Eine Bestätigung wurde außerdem an ${email.trim()} gesendet (bitte ggf. auch im Spam-Ordner nachsehen).`
+          : ` Hinweis: Die Bestätigungs-E-Mail an ${email.trim()} konnte nicht automatisch zugestellt werden${emailResult.guestError ? ` (${emailResult.guestError})` : ''}.`;
         setStatusMessage({
-          type: 'success',
+          type: emailResult.guestConfirmationSent ? 'success' : 'warning',
           text:
             attendance === 'attending'
               ? `Vielen Dank! Deine Zusage wurde automatisch per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und in der Gästeliste gespeichert' : ''}.${guestConfirmNote}`

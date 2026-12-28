@@ -1,14 +1,14 @@
 // Google Apps Script für automatische Hochzeits-Zusagen (Tereza & Markus)
-// Sendet:
-// 1. Benachrichtigung mit allen Angaben an lechthaler100@gmail.com
-// 2. Bestätigungs-E-Mail an die E-Mail-Adresse des Gastes
+// Verwendet GmailApp statt MailApp, damit Bestätigungs-E-Mails zuverlässig bei
+// externen Gästen ankommen (SPF/DKIM) und in "Gesendet" sichtbar sind.
 //
-// Einrichtung (einmalig unter https://script.google.com mit lechthaler100@gmail.com):
-// 1. "Neues Projekt" erstellen und diesen gesamten Code einfügen.
-// 2. Oben rechts auf "Bereitstellen" -> "Neue Bereitstellung" -> Typ "Web-App".
-// 3. "Ausführen als": Ich (lechthaler100@gmail.com)
-// 4. "Zugriffsberechtigte": Jeder
-// 5. Auf "Bereitstellen" klicken, Zugriff einmalig erlauben und die "/exec"-URL kopieren.
+// Aktualisierung (gleiche URL behalten!):
+// 1. Auf https://script.google.com dein Projekt öffnen und den gesamten Code ersetzen.
+// 2. Speichern (Strg+S / Diskette).
+// 3. Oben rechts auf "Bereitstellen" -> "Bereitstellungen verwalten" -> Stift-Symbol (Bearbeiten).
+// 4. Bei "Version": "Neue Version" wählen -> "Bereitstellen" klicken.
+// 5. Einmalig die erweiterte Gmail-Berechtigung erlauben (Ausführen -> doGet, oder beim nächsten Bereitstellen).
+// Wichtig: So bleibt deine /exec-URL genau gleich!
 
 const ADMIN_EMAIL = 'lechthaler100@gmail.com';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -81,36 +81,57 @@ function doPost(e) {
       ? 'Hochzeits-Zusage: ' + guestName + ' (' + adultCount + ' Erw., ' + childCount + ' Ki.)'
       : 'Hochzeits-Absage: ' + guestName;
 
-    MailApp.sendEmail({
-      to: ADMIN_EMAIL,
-      replyTo: guestEmail,
-      subject: adminSubject,
-      body: 'Neue Rückmeldung über eure Hochzeits-App:\n\n' + summaryText
+    GmailApp.sendEmail(
+      ADMIN_EMAIL,
+      adminSubject,
+      'Neue Rückmeldung über eure Hochzeits-App:\n\n' + summaryText,
+      {
+        name: coupleNames + ' (Hochzeits-App)',
+        replyTo: guestEmail,
+      }
+    );
+
+    // 2. Bestätigungs-E-Mail an den Gast (separat abgesichert)
+    let guestConfirmationSent = false;
+    let guestError = '';
+    try {
+      const guestSubject = attendance === 'attending'
+        ? 'Bestätigung eurer Zusage – Hochzeit ' + coupleNames
+        : 'Bestätigung eurer Rückmeldung – Hochzeit ' + coupleNames;
+
+      const guestGreeting = attendance === 'attending'
+        ? 'Hallo ' + guestName + ',\n\nvielen Dank für eure Zusage! Wir freuen uns riesig darauf, unsere Hochzeit auf der FlowFarm Mairhof in Schluderns mit euch zu feiern.\n\nHier nochmal eure Angaben zur Übersicht:\n\n'
+        : 'Hallo ' + guestName + ',\n\nvielen Dank für eure Rückmeldung. Schade, dass es bei euch leider nicht klappt – wir denken an euch!\n\nHier eure gespeicherten Angaben:\n\n';
+
+      const guestFooter = '\n\nFalls sich etwas ändert, antwortet einfach direkt auf diese E-Mail.\n\nHerzliche Grüße\n' + coupleNames;
+
+      GmailApp.sendEmail(
+        guestEmail,
+        guestSubject,
+        guestGreeting + summaryText + guestFooter,
+        {
+          name: coupleNames,
+          replyTo: ADMIN_EMAIL,
+        }
+      );
+      guestConfirmationSent = true;
+    } catch (guestErr) {
+      guestError = String(guestErr && guestErr.message ? guestErr.message : guestErr);
+    }
+
+    return jsonResponse({
+      ok: true,
+      guestConfirmationSent: guestConfirmationSent,
+      guestError: guestError || undefined,
     });
-
-    // 2. Bestätigungs-E-Mail an den Gast
-    const guestSubject = attendance === 'attending'
-      ? 'Bestätigung eurer Zusage – Hochzeit ' + coupleNames
-      : 'Bestätigung eurer Rückmeldung – Hochzeit ' + coupleNames;
-
-    const guestGreeting = attendance === 'attending'
-      ? 'Hallo ' + guestName + ',\n\nvielen Dank für eure Zusage! Wir freuen uns riesig darauf, unsere Hochzeit auf der FlowFarm Mairhof in Schluderns mit euch zu feiern.\n\nHier nochmal eure Angaben zur Übersicht:\n\n'
-      : 'Hallo ' + guestName + ',\n\nvielen Dank für eure Rückmeldung. Schade, dass es bei euch leider nicht klappt – wir denken an euch!\n\nHier eure gespeicherten Angaben:\n\n';
-
-    const guestFooter = '\n\nFalls sich etwas ändert, antwortet einfach direkt auf diese E-Mail.\n\nHerzliche Grüße\n' + coupleNames;
-
-    MailApp.sendEmail({
-      to: guestEmail,
-      subject: guestSubject,
-      body: guestGreeting + summaryText + guestFooter
-    });
-
-    return jsonResponse({ ok: true, guestConfirmationSent: true });
   } catch (err) {
-    return jsonResponse({ ok: false, error: 'Fehler beim E-Mail-Versand.' });
+    return jsonResponse({
+      ok: false,
+      error: 'Fehler beim E-Mail-Versand: ' + String(err && err.message ? err.message : err),
+    });
   }
 }
 
 function doGet() {
-  return jsonResponse({ ok: true, service: 'Hochzeits-RSVP E-Mail-Dienst' });
+  return jsonResponse({ ok: true, service: 'Hochzeits-RSVP E-Mail-Dienst (GmailApp)' });
 }
