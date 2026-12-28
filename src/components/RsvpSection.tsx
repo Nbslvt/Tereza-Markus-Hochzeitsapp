@@ -90,14 +90,12 @@ export function RsvpSection({
   const [guestName, setGuestName] = useState('');
   const [email, setEmail] = useState('');
   const [attendance, setAttendance] = useState<AttendanceStatus>('attending');
-  const [stayAug26, setStayAug26] = useState(false);
   const [stayAug27, setStayAug27] = useState(false);
   const [stayAug28, setStayAug28] = useState(false);
   const [adultCount, setAdultCount] = useState(1);
   const [childCount, setChildCount] = useState(0);
   const [companionNames, setCompanionNames] = useState('');
   const [dietaryNotes, setDietaryNotes] = useState('');
-  const [songWish, setSongWish] = useState('');
   const [notes, setNotes] = useState('');
 
   useEffect(() => {
@@ -118,14 +116,12 @@ export function RsvpSection({
           setGuestName(record.guestName);
           setEmail(record.email);
           setAttendance(record.attendance);
-          setStayAug26(Boolean(record.stayAug26));
           setStayAug27(Boolean(record.stayAug27));
           setStayAug28(Boolean(record.stayAug28));
           setAdultCount(record.adultCount ?? record.guestCount ?? 1);
           setChildCount(record.childCount ?? 0);
           setCompanionNames(record.companionNames);
           setDietaryNotes(record.dietaryNotes);
-          setSongWish(record.songWish);
           setNotes(record.notes);
         } else {
           setExistingRsvp(null);
@@ -167,13 +163,11 @@ export function RsvpSection({
         `Anzahl Erwachsene: ${adultCount}`,
         `Anzahl Kinder: ${childCount}`,
         `Gesamtpersonen: ${totalGuests}`,
-        `Übernachtung 26.08.2027: ${stayAug26 ? 'Ja' : 'Nein'}`,
         `Übernachtung 27.08.2027: ${stayAug27 ? 'Ja' : 'Nein'}`,
         `Übernachtung 28.08.2027: ${stayAug28 ? 'Ja' : 'Nein'}`,
       );
       if (companionNames.trim()) lines.push(`Begleitpersonen: ${companionNames.trim()}`);
       if (dietaryNotes.trim()) lines.push(`Allergien / Hinweise: ${dietaryNotes.trim()}`);
-      if (songWish.trim()) lines.push(`Musikwunsch: ${songWish.trim()}`);
     }
     if (notes.trim()) lines.push(`Nachricht: ${notes.trim()}`);
 
@@ -199,15 +193,12 @@ export function RsvpSection({
       'Anzahl Erwachsene': attendance === 'attending' ? String(adultCount) : '0',
       'Anzahl Kinder': attendance === 'attending' ? String(childCount) : '0',
       Gesamtpersonen: attendance === 'attending' ? String(totalGuests) : '0',
-      'Übernachtung 26.08.2027':
-        attendance === 'attending' ? (stayAug26 ? 'Ja' : 'Nein') : '—',
       'Übernachtung 27.08.2027':
         attendance === 'attending' ? (stayAug27 ? 'Ja' : 'Nein') : '—',
       'Übernachtung 28.08.2027':
         attendance === 'attending' ? (stayAug28 ? 'Ja' : 'Nein') : '—',
       Begleitpersonen: companionNames.trim() || '—',
       'Allergien / Hinweise': dietaryNotes.trim() || '—',
-      Musikwunsch: songWish.trim() || '—',
       Nachricht: notes.trim() || '—',
     };
 
@@ -280,14 +271,13 @@ export function RsvpSection({
             email,
             attendance,
             guestCount: Math.max(1, adultCount + childCount),
-            stayAug26: attendance === 'attending' ? stayAug26 : false,
             stayAug27: attendance === 'attending' ? stayAug27 : false,
             stayAug28: attendance === 'attending' ? stayAug28 : false,
             adultCount: attendance === 'attending' ? adultCount : 0,
             childCount: attendance === 'attending' ? childCount : 0,
             companionNames,
             dietaryNotes,
-            songWish,
+            songWish: existingRsvp?.songWish ?? '',
             notes,
           },
           Boolean(existingRsvp),
@@ -366,7 +356,7 @@ export function RsvpSection({
               </h2>
               <p className="text-sm text-zinc-600 leading-relaxed max-w-[44ch]">
                 Bitte gebt uns kurz über das Formular Bescheid, mit wie vielen Erwachsenen und
-                Kindern ihr kommt und an welchen Nächten (26., 27. oder 28. August) ihr eine
+                Kindern ihr kommt und an welchen Nächten (27. oder 28. August) ihr eine
                 Übernachtung benötigt. Eure Antwort wird automatisch per E-Mail an{' '}
                 <span className="font-medium text-zinc-900">{RSVP_NOTIFICATION_EMAIL}</span>{' '}
                 geschickt.
@@ -596,13 +586,6 @@ export function RsvpSection({
                     <div className="space-y-2.5">
                       <p className="text-xs font-medium text-zinc-700">Übernachtung</p>
                       <YesNoToggle
-                        idPrefix="stay-26"
-                        label="Übernachtung am 26. August 2027"
-                        sublabel="Donnerstag auf Freitag"
-                        value={stayAug26}
-                        onChange={setStayAug26}
-                      />
-                      <YesNoToggle
                         idPrefix="stay-27"
                         label="Übernachtung am 27. August 2027"
                         sublabel="Freitag auf Samstag"
@@ -636,54 +619,22 @@ export function RsvpSection({
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                      <div>
-                        <label
-                          htmlFor="rsvp-dietary"
-                          className="block text-xs font-medium text-zinc-700 mb-1.5"
-                        >
-                          Allergien &amp; Hinweise
-                        </label>
-                        <input
-                          id="rsvp-dietary"
-                          type="text"
-                          maxLength={VALIDATION_LIMITS.dietaryNotesMax}
-                          value={dietaryNotes}
-                          onChange={(e) => setDietaryNotes(e.target.value)}
-                          placeholder="z. B. Laktosefrei, Kinderbett"
-                          className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="rsvp-song"
-                          className="block text-xs font-medium text-zinc-700 mb-1.5"
-                        >
-                          Musikwunsch ab 20:00 Uhr
-                        </label>
-                        <input
-                          id="rsvp-song"
-                          type="text"
-                          maxLength={VALIDATION_LIMITS.songWishMax}
-                          value={songWish}
-                          onChange={(e) => setSongWish(e.target.value)}
-                          placeholder="Interpret &amp; Titel"
-                          className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
-                        />
-                        <a
-                          href="#musikwuensche"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            document.getElementById('musikwuensche')?.scrollIntoView({
-                              behavior: 'smooth',
-                            });
-                          }}
-                          className="inline-block mt-1.5 text-xs text-[#244033] underline underline-offset-4 hover:text-[#1a3026]"
-                        >
-                          Weitere Wunschlieder direkt in der Playlist senden →
-                        </a>
-                      </div>
+                    <div>
+                      <label
+                        htmlFor="rsvp-dietary"
+                        className="block text-xs font-medium text-zinc-700 mb-1.5"
+                      >
+                        Allergien &amp; Hinweise
+                      </label>
+                      <input
+                        id="rsvp-dietary"
+                        type="text"
+                        maxLength={VALIDATION_LIMITS.dietaryNotesMax}
+                        value={dietaryNotes}
+                        onChange={(e) => setDietaryNotes(e.target.value)}
+                        placeholder="z. B. Laktosefrei, Kinderbett"
+                        className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                      />
                     </div>
                   </>
                 )}

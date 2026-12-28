@@ -124,7 +124,6 @@ export function CouplePlannerSection({
     let confirmedChildren = 0;
     let confirmedParties = 0;
     let declinedParties = 0;
-    let stay26 = 0;
     let stay27 = 0;
     let stay28 = 0;
 
@@ -141,7 +140,6 @@ export function CouplePlannerSection({
         confirmedAdults += adults;
         confirmedChildren += children;
         confirmedGuests += total;
-        if (row.stayAug26) stay26 += total;
         if (row.stayAug27) stay27 += total;
         if (row.stayAug28) stay28 += total;
       } else {
@@ -155,7 +153,6 @@ export function CouplePlannerSection({
       confirmedChildren,
       confirmedParties,
       declinedParties,
-      stay26,
       stay27,
       stay28,
     };
@@ -170,8 +167,7 @@ export function CouplePlannerSection({
         row.guestName.toLowerCase().includes(q) ||
         row.email.toLowerCase().includes(q) ||
         row.companionNames.toLowerCase().includes(q) ||
-        row.dietaryNotes.toLowerCase().includes(q) ||
-        row.songWish.toLowerCase().includes(q)
+        row.dietaryNotes.toLowerCase().includes(q)
       );
     });
   }, [rsvps, filter, searchQuery]);
@@ -209,12 +205,10 @@ export function CouplePlannerSection({
       'Personen',
       'Erwachsene',
       'Kinder',
-      'Übernachtung 26.08.',
       'Übernachtung 27.08.',
       'Übernachtung 28.08.',
       'Begleitpersonen',
       'Allergien',
-      'Musikwunsch',
       'Tisch',
       'Notiz',
     ];
@@ -226,12 +220,10 @@ export function CouplePlannerSection({
       r.guestCount,
       r.adultCount ?? r.guestCount,
       r.childCount ?? 0,
-      r.stayAug26 ? 'Ja' : 'Nein',
       r.stayAug27 ? 'Ja' : 'Nein',
       r.stayAug28 ? 'Ja' : 'Nein',
       r.companionNames,
       r.dietaryNotes,
-      r.songWish,
       r.tableAssignment || '',
       r.notes,
     ]);
@@ -432,9 +424,9 @@ export function CouplePlannerSection({
                 </p>
               </div>
               <div>
-                <p className="text-xs text-zinc-500 mb-1">Übernachtungen (26./27./28.)</p>
+                <p className="text-xs text-zinc-500 mb-1">Übernachtungen (27./28.)</p>
                 <p className="font-serif text-3xl font-medium text-zinc-900 tabular-nums">
-                  {stats.stay26} / {stats.stay27} / {stats.stay28}
+                  {stats.stay27} / {stats.stay28}
                 </p>
               </div>
             </div>
@@ -519,7 +511,7 @@ export function CouplePlannerSection({
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Nach Name, Allergie oder Song suchen…"
+                    placeholder="Nach Name, Begleitung oder Allergie suchen…"
                     className="w-full sm:w-72 px-3.5 py-2 border border-zinc-300 bg-white text-xs text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
@@ -547,7 +539,6 @@ export function CouplePlannerSection({
                           <th className="py-3 px-4">Status</th>
                           <th className="py-3 px-4 text-right">Pers.</th>
                           <th className="py-3 px-4">Erw. / Ki. &amp; Übernachtung</th>
-                          <th className="py-3 px-4">Musikwunsch</th>
                           <th className="py-3 px-4">Tisch</th>
                           <th className="py-3 pl-4 text-right">Aktion</th>
                         </tr>
@@ -587,7 +578,6 @@ export function CouplePlannerSection({
                                   <p className="text-xs text-zinc-600 mt-0.5 tabular-nums">
                                     Übernachtung:{' '}
                                     {[
-                                      row.stayAug26 ? '26.08.' : null,
                                       row.stayAug27 ? '27.08.' : null,
                                       row.stayAug28 ? '28.08.' : null,
                                     ]
@@ -604,9 +594,6 @@ export function CouplePlannerSection({
                               {row.notes && (
                                 <p className="text-xs text-zinc-500 italic mt-0.5">{row.notes}</p>
                               )}
-                            </td>
-                            <td className="py-4 px-4 text-xs text-zinc-700">
-                              {row.songWish || '—'}
                             </td>
                             <td className="py-4 px-4">
                               <div className="flex items-center gap-1.5">

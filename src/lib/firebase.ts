@@ -406,7 +406,6 @@ export async function saveUserRsvp(
     email: assertValidLength(input.email, 3, VALIDATION_LIMITS.emailMax, 'E-Mail-Adresse'),
     attendance: input.attendance,
     guestCount,
-    stayAug26: Boolean(input.stayAug26),
     stayAug27: Boolean(input.stayAug27),
     stayAug28: Boolean(input.stayAug28),
     adultCount,
@@ -417,6 +416,10 @@ export async function saveUserRsvp(
     notes: clampString(input.notes, VALIDATION_LIMITS.notesMax),
     updatedAt: serverTimestamp(),
   };
+
+  if (typeof input.stayAug26 === 'boolean') {
+    sanitizedFields.stayAug26 = input.stayAug26;
+  }
 
   if (input.menuChoice) {
     sanitizedFields.menuChoice = input.menuChoice;
