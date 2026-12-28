@@ -53,7 +53,7 @@ export const BOOTSTRAPPED_ADMIN_EMAIL = 'lechthaler100@gmail.com';
 export const RSVP_NOTIFICATION_EMAIL = 'lechthaler100@gmail.com';
 export const RSVP_APPS_SCRIPT_URL =
   (import.meta.env.VITE_RSVP_SCRIPT_URL as string | undefined)?.trim() ||
-  'https://script.google.com/macros/s/AKfycbznyQi4FlhMLiQi7YVzzcFitcq7bsCegyaEgrKgKzMkinxVLj_1mn39kxkNqowY9v1w/exec';
+  'https://script.google.com/macros/s/AKfycby1tUe0AImlCczFquf6rtqggV8slpoLGiuIyrqo3_Ap7pBsreWuVFCaTfTFZdhiZlbx/exec';
 export const MAIN_WEDDING_ID = 'main';
 
 async function testConnection() {
