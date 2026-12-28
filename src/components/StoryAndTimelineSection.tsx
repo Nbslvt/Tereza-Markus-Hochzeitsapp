@@ -513,7 +513,7 @@ export function StoryAndTimelineSection({
             </button>
 
             <p className="text-xs text-zinc-500 mb-1.5">
-              Samstag, 28.08.2027 · 10:00 – 13:00 Uhr
+              Samstag, 28.08.2027 · 10:00 – 13:00 Uhr · Bis spätestens 31. Juli 2027
             </p>
             <h3
               id="massage-modal-title"
@@ -522,9 +522,9 @@ export function StoryAndTimelineSection({
               Massage-Voranmeldung
             </h3>
             <p className="text-sm text-zinc-600 leading-relaxed mb-6">
-              Parallel zum Lamaspaziergang planen wir ein Massage-Angebot auf dem Mairhof. Es findet
-              statt, sobald sich genügend Personen vorab anmelden — wir geben euch rechtzeitig
-              Bescheid!
+              Parallel zum Lamaspaziergang planen wir ein Massage-Angebot auf dem Mairhof. Bitte
+              meldet euch bis spätestens 31. Juli 2027 an — es findet statt, sobald sich genügend
+              Personen vormerken, und wir geben euch rechtzeitig Bescheid!
             </p>
 
             <form onSubmit={handleMassageSubmit} className="space-y-4">

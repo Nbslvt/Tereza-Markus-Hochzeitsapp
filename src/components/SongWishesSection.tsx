@@ -146,15 +146,15 @@ export function SongWishesSection({
           <div className="lg:col-span-5 space-y-6">
             <div>
               <p className="text-xs text-zinc-500 tracking-wide mb-3">
-                Samstag ab 20:00 Uhr · Musik &amp; Sommernachtsparty
+                Samstag ab 20:00 Uhr · Bitte bis spätestens 20. August 2027 schicken
               </p>
               <h2 className="font-serif text-3xl lg:text-4xl font-medium text-zinc-900 leading-tight">
                 Eure Wunschlieder für die Party
               </h2>
               <p className="mt-4 text-sm text-zinc-600 leading-relaxed max-w-[44ch]">
-                Ab 20:00 Uhr heißt es freie Musik im Wintergarten und auf dem Hof. Reicht uns hier
-                ganz ohne Anmeldung eure Lieblingssongs ein — ihr erhaltet eine persönliche
-                Bestätigung per E-Mail.
+                Ab 20:00 Uhr heißt es freie Musik im Wintergarten und auf dem Hof. Bitte schickt
+                uns eure Wunschlieder spätestens bis zum 20. August 2027 ganz ohne Anmeldung über
+                das Formular — ihr erhaltet eine persönliche Bestätigung per E-Mail.
               </p>
             </div>
 
@@ -198,7 +198,7 @@ export function SongWishesSection({
             </h3>
             <p className="text-xs text-zinc-500 mb-5 flex items-center gap-1.5">
               <Mail className="w-3.5 h-3.5 shrink-0" />
-              <span>Die komplette Liste bleibt beim Brautpaar — du bekommst eine E-Mail-Bestätigung.</span>
+              <span>Die komplette Liste bleibt beim Brautpaar — bitte bis spätestens 20. August 2027 schicken. Du bekommst eine E-Mail-Bestätigung.</span>
             </p>
 
             <form onSubmit={handleSubmit} className="space-y-4">

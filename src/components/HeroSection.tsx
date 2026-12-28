@@ -119,7 +119,10 @@ export function HeroSection({ config, onJumpTo }: HeroSectionProps) {
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-zinc-500">
-                  Rückmeldung erbeten bis {config.rsvpDeadline}
+                  Zusage{' '}
+                  {/vorzugsweise/i.test(config.rsvpDeadline)
+                    ? config.rsvpDeadline
+                    : `vorzugsweise bis ${config.rsvpDeadline}`}
                 </p>
                 <PWAInstallButton variant="inline" />
               </div>

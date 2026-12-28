@@ -63,7 +63,10 @@ function sanitizeRemoteConfig(remote: WeddingConfig): {
       ...remote,
       coupleNames: pick(remote.coupleNames, DEFAULT_WEDDING_CONFIG.coupleNames),
       weddingDateIso: remote.weddingDateIso || DEFAULT_WEDDING_CONFIG.weddingDateIso,
-      rsvpDeadline: remote.rsvpDeadline || DEFAULT_WEDDING_CONFIG.rsvpDeadline,
+      rsvpDeadline:
+        !remote.rsvpDeadline || remote.rsvpDeadline === '20. Juni 2027'
+          ? DEFAULT_WEDDING_CONFIG.rsvpDeadline
+          : remote.rsvpDeadline,
       venueName: pick(remote.venueName, DEFAULT_WEDDING_CONFIG.venueName),
       venueCity: pick(remote.venueCity, DEFAULT_WEDDING_CONFIG.venueCity),
       venueAddress: pick(remote.venueAddress, DEFAULT_WEDDING_CONFIG.venueAddress),
@@ -177,7 +180,72 @@ function WeddingAppContent() {
           const hasWeekendExpansion = remoteSchedule.some(
             (item) => item.id.includes('freitag') || item.id.includes('massage') || Boolean(item.day),
           );
-          setSchedule(hasLegacy || !hasWeekendExpansion ? DEFAULT_SCHEDULE_ITEMS : remoteSchedule);
+          const normalizedSchedule = (hasLegacy || !hasWeekendExpansion
+            ? DEFAULT_SCHEDULE_ITEMS
+            : remoteSchedule
+          ).map((item) => {
+            if (
+              (item.id.includes('massage') || /massage/i.test(item.title)) &&
+              item.description.includes('sofern sich genügend Personen vorab anmelden')
+            ) {
+              return {
+                ...item,
+                description:
+                  'Parallel zum Lamaspaziergang könnt ihr euch verwöhnen lassen — das Angebot findet statt, sofern sich genügend Personen bis spätestens 31. Juli 2027 anmelden.',
+              };
+            }
+            if (
+              (item.id.includes('samstag-ankunft') ||
+                item.title === 'Ankunft auf der FlowFarm Mairhof') &&
+              (item.title === 'Ankunft auf der FlowFarm Mairhof' ||
+                item.description.includes('Vinschger Apfelsaft'))
+            ) {
+              return {
+                ...item,
+                title: 'Vorbereitung zur Zeremonie, Ankunft letzter Tagesgäste',
+                location: 'Hofgarten & Terrasse',
+                description: 'Herzliches Willkommen für alle Hochzeitsgäste.',
+              };
+            }
+            if (
+              (item.id.includes('empfang') || /sektempfang/i.test(item.title)) &&
+              (item.time === '16:00 Uhr' || item.location.includes('Kapellenwiese'))
+            ) {
+              return {
+                ...item,
+                time: '15:30 Uhr',
+                title: 'Sektempfang & Hochzeitstorte',
+                location: 'Garten vor der Kirche',
+              };
+            }
+            if (
+              (item.id.includes('dinner') || /festliches dinner|hochzeitsessen/i.test(item.title)) &&
+              (item.time === '18:30 Uhr' ||
+                item.title === 'Festliches Dinner im Wintergarten' ||
+                /langen .*tischen/i.test(item.description))
+            ) {
+              return {
+                ...item,
+                time: 'ab 16:30 Uhr',
+                title: 'Hochzeitsessen im Garten',
+                location: 'Garten vor der Kirche',
+                description:
+                  'Regionales Sommermenü im Garten vor der Kirche, begleitet von ausgesuchten Südtiroler Weinen.',
+              };
+            }
+            if (
+              (item.id.includes('musik') || /musik|wunschlied|party/i.test(item.title)) &&
+              item.description.includes('schickt uns eure Wunschlieder gerne schon vorab')
+            ) {
+              return {
+                ...item,
+                description:
+                  'Ab 20:00 Uhr starten wir in die lange Partynacht mit freier Musik — schickt uns eure Wunschlieder bitte bis spätestens 20. August 2027 für die Playlist!',
+              };
+            }
+            return item;
+          });
+          setSchedule(normalizedSchedule);
         }
       })
       .catch((err) => {

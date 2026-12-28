@@ -405,15 +405,22 @@ export function RsvpSection({
           <div className="lg:col-span-5 space-y-6">
             <div>
               <p className="text-xs text-zinc-500 tracking-wide mb-3">
-                Rückmeldung · Bis {config.rsvpDeadline}
+                Rückmeldung · Zusage{' '}
+                {/vorzugsweise/i.test(config.rsvpDeadline)
+                  ? config.rsvpDeadline
+                  : `vorzugsweise bis ${config.rsvpDeadline}`}
               </p>
               <h2 className="font-serif text-3xl lg:text-4xl font-medium text-zinc-900 leading-tight mb-4">
                 Seid ihr dabei?
               </h2>
               <p className="text-sm text-zinc-600 leading-relaxed max-w-[44ch]">
-                Bitte gebt uns kurz über das Formular Bescheid, mit wie vielen Erwachsenen und
-                Kindern ihr kommt und an welchen Nächten (27. oder 28. August) ihr eine
-                Übernachtung benötigt. Eure Antwort wird automatisch an{' '}
+                Bitte gebt uns eure Zusage{' '}
+                {/vorzugsweise/i.test(config.rsvpDeadline)
+                  ? config.rsvpDeadline
+                  : `vorzugsweise bis ${config.rsvpDeadline}`}{' '}
+                kurz über das Formular bekannt — mit wie vielen Erwachsenen und Kindern ihr kommt
+                und an welchen Nächten (27. oder 28. August) ihr eine Übernachtung benötigt. Eure
+                Antwort wird automatisch an{' '}
                 <span className="font-medium text-zinc-900">{RSVP_NOTIFICATION_EMAIL}</span>{' '}
                 geschickt — und ihr erhaltet eine Bestätigungs-E-Mail an eure angegebene Adresse.
               </p>
