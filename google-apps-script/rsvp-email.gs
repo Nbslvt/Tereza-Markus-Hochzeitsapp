@@ -1,14 +1,16 @@
-// Google Apps Script für automatische Hochzeits-Zusagen (Tereza & Markus)
-// Verwendet GmailApp statt MailApp, damit Bestätigungs-E-Mails zuverlässig bei
-// externen Gästen ankommen (SPF/DKIM) und in "Gesendet" sichtbar sind.
+// Google Apps Script für die Hochzeits-App (Tereza & Markus)
+// Unterstützt alle Formulare mit GmailApp (zuverlässig inkl. SPF/DKIM & "Gesendet"-Ordner):
+// - Zusagen (Standard / RSVP)
+// - Lamaspaziergang (type: "lama")
+// - Massage (type: "massage")
+// - Musikwunsch (type: "song_wish")
+// - Digitales Gästebuch (type: "guestbook")
 //
-// Aktualisierung (gleiche URL behalten!):
+// Aktualisierung (gleiche /exec-URL behalten!):
 // 1. Auf https://script.google.com dein Projekt öffnen und den gesamten Code ersetzen.
 // 2. Speichern (Strg+S / Diskette).
 // 3. Oben rechts auf "Bereitstellen" -> "Bereitstellungen verwalten" -> Stift-Symbol (Bearbeiten).
 // 4. Bei "Version": "Neue Version" wählen -> "Bereitstellen" klicken.
-// 5. Einmalig die erweiterte Gmail-Berechtigung erlauben (Ausführen -> doGet, oder beim nächsten Bereitstellen).
-// Wichtig: So bleibt deine /exec-URL genau gleich!
 
 const ADMIN_EMAIL = 'lechthaler100@gmail.com';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -27,11 +29,173 @@ function jsonResponse(payload) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
+function sendPairAndGuestEmails(type, coupleNames, guestEmail, adminSubject, adminBody, guestSubject, guestBody) {
+  GmailApp.sendEmail(ADMIN_EMAIL, adminSubject, adminBody, {
+    name: coupleNames + ' (Hochzeits-App)',
+    replyTo: guestEmail,
+  });
+
+  let guestConfirmationSent = false;
+  let guestError = '';
+  try {
+    GmailApp.sendEmail(guestEmail, guestSubject, guestBody, {
+      name: coupleNames,
+      replyTo: ADMIN_EMAIL,
+    });
+    guestConfirmationSent = true;
+  } catch (err) {
+    guestError = String(err && err.message ? err.message : err);
+  }
+
+  return jsonResponse({
+    ok: true,
+    type: type,
+    guestConfirmationSent: guestConfirmationSent,
+    guestError: guestError || undefined,
+  });
+}
+
+function handleLama(data) {
+  const guestName = singleLine(data.guestName, 100);
+  const guestEmail = singleLine(data.email, 160);
+  const coupleNames = singleLine(data.coupleNames || 'Tereza & Markus', 80);
+  const adultCount = Math.max(0, Math.min(4, Math.round(Number(data.adultCount) || 0)));
+  const childCount = Math.max(0, Math.min(4, Math.round(Number(data.childCount) || 0)));
+  const notes = cleanText(data.notes, 240);
+
+  if (!guestName || !EMAIL_REGEX.test(guestEmail) || adultCount + childCount < 1) {
+    return jsonResponse({ ok: false, type: 'lama', error: 'Bitte Name, gültige E-Mail und mindestens 1 Person angeben.' });
+  }
+
+  const lines = [
+    'Aktivität: Lamaspaziergang (Samstag, 28.08.2027 · 10:00 – 11:30 Uhr)',
+    'Name: ' + guestName,
+    'E-Mail: ' + guestEmail,
+    'Erwachsene: ' + adultCount,
+    'Kinder: ' + childCount,
+  ];
+  if (notes) lines.push('Hinweis: ' + notes);
+  const summary = lines.join('\n');
+
+  return sendPairAndGuestEmails(
+    'lama',
+    coupleNames,
+    guestEmail,
+    'Lamaspaziergang: ' + guestName + ' (' + adultCount + ' Erw., ' + childCount + ' Ki.)',
+    'Neue Anmeldung für den Lamaspaziergang:\n\n' + summary,
+    'Bestätigung Lamaspaziergang – Hochzeit ' + coupleNames,
+    'Hallo ' + guestName + ',\n\nvielen Dank für eure Anmeldung zum Lamaspaziergang auf der FlowFarm Mairhof!\n\nHier eure Angaben zur Übersicht:\n\n' + summary + '\n\nHerzliche Grüße\n' + coupleNames
+  );
+}
+
+function handleMassage(data) {
+  const guestName = singleLine(data.guestName, 100);
+  const guestEmail = singleLine(data.email, 160);
+  const coupleNames = singleLine(data.coupleNames || 'Tereza & Markus', 80);
+  const personCount = Math.max(1, Math.min(4, Math.round(Number(data.personCount) || 1)));
+  const preferredWindow = singleLine(data.preferredWindow || 'flexibel', 60);
+  const notes = cleanText(data.notes, 240);
+
+  if (!guestName || !EMAIL_REGEX.test(guestEmail)) {
+    return jsonResponse({ ok: false, type: 'massage', error: 'Bitte Name und gültige E-Mail angeben.' });
+  }
+
+  const lines = [
+    'Aktivität: Massage-Voranmeldung (Samstag, 28.08.2027 · 10:00 – 13:00 Uhr)',
+    'Name: ' + guestName,
+    'E-Mail: ' + guestEmail,
+    'Personen: ' + personCount,
+    'Wunschzeitfenster: ' + preferredWindow,
+  ];
+  if (notes) lines.push('Hinweis: ' + notes);
+  const summary = lines.join('\n');
+
+  return sendPairAndGuestEmails(
+    'massage',
+    coupleNames,
+    guestEmail,
+    'Massage-Voranmeldung: ' + guestName + ' (' + personCount + ' Pers.)',
+    'Neue Massage-Voranmeldung:\n\n' + summary,
+    'Bestätigung Massage-Voranmeldung – Hochzeit ' + coupleNames,
+    'Hallo ' + guestName + ',\n\nvielen Dank für eure Voranmeldung zur Massage auf der FlowFarm Mairhof! Wir geben euch rechtzeitig Bescheid, sobald das Angebot fix ist.\n\nHier eure Angaben zur Übersicht:\n\n' + summary + '\n\nHerzliche Grüße\n' + coupleNames
+  );
+}
+
+function handleSongWish(data) {
+  const guestName = singleLine(data.guestName, 80);
+  const guestEmail = singleLine(data.email, 160);
+  const artist = singleLine(data.artist, 100);
+  const title = singleLine(data.title, 120);
+  const note = cleanText(data.note, 200);
+  const coupleNames = singleLine(data.coupleNames || 'Tereza & Markus', 80);
+
+  if (!guestName || !EMAIL_REGEX.test(guestEmail) || !artist || !title) {
+    return jsonResponse({ ok: false, type: 'song_wish', error: 'Bitte Name, gültige E-Mail, Interpret und Songtitel angeben.' });
+  }
+
+  const lines = [
+    'Interpret / Band: ' + artist,
+    'Songtitel: ' + title,
+    'Gewünscht von: ' + guestName,
+    'E-Mail: ' + guestEmail,
+  ];
+  if (note) lines.push('Hinweis: ' + note);
+  const summary = lines.join('\n');
+
+  return sendPairAndGuestEmails(
+    'song_wish',
+    coupleNames,
+    guestEmail,
+    'Musikwunsch: ' + artist + ' — ' + title + ' (' + guestName + ')',
+    'Neuer Musikwunsch für Samstag ab 20:00 Uhr:\n\n' + summary,
+    'Bestätigung deines Musikwunsches – Hochzeit ' + coupleNames,
+    'Hallo ' + guestName + ',\n\nvielen Dank für deinen Musikwunsch für unsere Hochzeit auf der FlowFarm Mairhof!\n\nDein gewünschtes Lied:\n' + artist + ' — ' + title + (note ? '\nHinweis: ' + note : '') + '\n\nHerzliche Grüße\n' + coupleNames
+  );
+}
+
+function handleGuestbook(data) {
+  const guestName = singleLine(data.guestName, 80);
+  const guestEmail = singleLine(data.email, 160);
+  const relation = singleLine(data.relation, 60);
+  const message = cleanText(data.message, 600);
+  const coupleNames = singleLine(data.coupleNames || 'Tereza & Markus', 80);
+
+  if (!guestName || !EMAIL_REGEX.test(guestEmail) || message.length < 2) {
+    return jsonResponse({ ok: false, type: 'guestbook', error: 'Bitte Name, gültige E-Mail und Nachricht angeben.' });
+  }
+
+  const lines = [
+    'Von: ' + guestName,
+    'E-Mail: ' + guestEmail,
+    'Verbindung: ' + (relation || '—'),
+    '',
+    'Nachricht:',
+    message,
+  ];
+  const summary = lines.join('\n');
+
+  return sendPairAndGuestEmails(
+    'guestbook',
+    coupleNames,
+    guestEmail,
+    'Neuer Gästebucheintrag von ' + guestName,
+    'Neuer Eintrag im digitalen Gästebuch:\n\n' + summary,
+    'Bestätigung deines Gästebucheintrags – Hochzeit ' + coupleNames,
+    'Hallo ' + guestName + ',\n\nvielen herzlichen Dank für deine lieben Zeilen in unserem digitalen Gästebuch!\n\nHier deine Nachricht zur Übersicht:\n\n' + message + '\n\nHerzliche Grüße\n' + coupleNames
+  );
+}
+
 function doPost(e) {
   try {
     const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
     const data = JSON.parse(raw);
 
+    if (data.type === 'lama') return handleLama(data);
+    if (data.type === 'massage') return handleMassage(data);
+    if (data.type === 'song_wish') return handleSongWish(data);
+    if (data.type === 'guestbook') return handleGuestbook(data);
+
+    // Standard: Hochzeits-Zusage / RSVP (unverändert)
     const guestName = singleLine(data.guestName, 100);
     const guestEmail = singleLine(data.email, 160);
     const attendance = data.attendance === 'declined' ? 'declined' : 'attending';
@@ -73,57 +237,25 @@ function doPost(e) {
       if (dietaryNotes) summaryLines.push('Allergien & Hinweise: ' + dietaryNotes);
     }
     if (notes) summaryLines.push('Nachricht: ' + notes);
-
     const summaryText = summaryLines.join('\n');
 
-    // 1. Benachrichtigung an das Brautpaar (lechthaler100@gmail.com)
-    const adminSubject = attendance === 'attending'
-      ? 'Hochzeits-Zusage: ' + guestName + ' (' + adultCount + ' Erw., ' + childCount + ' Ki.)'
-      : 'Hochzeits-Absage: ' + guestName;
+    const guestGreeting = attendance === 'attending'
+      ? 'Hallo ' + guestName + ',\n\nvielen Dank für eure Zusage! Wir freuen uns riesig darauf, unsere Hochzeit auf der FlowFarm Mairhof in Schluderns mit euch zu feiern.\n\nHier nochmal eure Angaben zur Übersicht:\n\n'
+      : 'Hallo ' + guestName + ',\n\nvielen Dank für eure Rückmeldung. Schade, dass es bei euch leider nicht klappt – wir denken an euch!\n\nHier eure gespeicherten Angaben:\n\n';
 
-    GmailApp.sendEmail(
-      ADMIN_EMAIL,
-      adminSubject,
+    return sendPairAndGuestEmails(
+      'rsvp',
+      coupleNames,
+      guestEmail,
+      attendance === 'attending'
+        ? 'Hochzeits-Zusage: ' + guestName + ' (' + adultCount + ' Erw., ' + childCount + ' Ki.)'
+        : 'Hochzeits-Absage: ' + guestName,
       'Neue Rückmeldung über eure Hochzeits-App:\n\n' + summaryText,
-      {
-        name: coupleNames + ' (Hochzeits-App)',
-        replyTo: guestEmail,
-      }
-    );
-
-    // 2. Bestätigungs-E-Mail an den Gast (separat abgesichert)
-    let guestConfirmationSent = false;
-    let guestError = '';
-    try {
-      const guestSubject = attendance === 'attending'
+      attendance === 'attending'
         ? 'Bestätigung eurer Zusage – Hochzeit ' + coupleNames
-        : 'Bestätigung eurer Rückmeldung – Hochzeit ' + coupleNames;
-
-      const guestGreeting = attendance === 'attending'
-        ? 'Hallo ' + guestName + ',\n\nvielen Dank für eure Zusage! Wir freuen uns riesig darauf, unsere Hochzeit auf der FlowFarm Mairhof in Schluderns mit euch zu feiern.\n\nHier nochmal eure Angaben zur Übersicht:\n\n'
-        : 'Hallo ' + guestName + ',\n\nvielen Dank für eure Rückmeldung. Schade, dass es bei euch leider nicht klappt – wir denken an euch!\n\nHier eure gespeicherten Angaben:\n\n';
-
-      const guestFooter = '\n\nFalls sich etwas ändert, antwortet einfach direkt auf diese E-Mail.\n\nHerzliche Grüße\n' + coupleNames;
-
-      GmailApp.sendEmail(
-        guestEmail,
-        guestSubject,
-        guestGreeting + summaryText + guestFooter,
-        {
-          name: coupleNames,
-          replyTo: ADMIN_EMAIL,
-        }
-      );
-      guestConfirmationSent = true;
-    } catch (guestErr) {
-      guestError = String(guestErr && guestErr.message ? guestErr.message : guestErr);
-    }
-
-    return jsonResponse({
-      ok: true,
-      guestConfirmationSent: guestConfirmationSent,
-      guestError: guestError || undefined,
-    });
+        : 'Bestätigung eurer Rückmeldung – Hochzeit ' + coupleNames,
+      guestGreeting + summaryText + '\n\nFalls sich etwas ändert, antwortet einfach direkt auf diese E-Mail.\n\nHerzliche Grüße\n' + coupleNames
+    );
   } catch (err) {
     return jsonResponse({
       ok: false,
@@ -133,5 +265,5 @@ function doPost(e) {
 }
 
 function doGet() {
-  return jsonResponse({ ok: true, service: 'Hochzeits-RSVP E-Mail-Dienst (GmailApp)' });
+  return jsonResponse({ ok: true, service: 'Hochzeits-App E-Mail-Dienst (Alle Formulare · GmailApp)' });
 }

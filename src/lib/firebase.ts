@@ -53,7 +53,7 @@ export const BOOTSTRAPPED_ADMIN_EMAIL = 'lechthaler100@gmail.com';
 export const RSVP_NOTIFICATION_EMAIL = 'lechthaler100@gmail.com';
 export const RSVP_APPS_SCRIPT_URL =
   (import.meta.env.VITE_RSVP_SCRIPT_URL as string | undefined)?.trim() ||
-  'https://script.google.com/macros/s/AKfycbzPW02vunMTGiNU-y-GiBvjimO6vo-6PezyEmnxPwJZfFGZSvsAwQVbBdknHw3bszWD/exec';
+  'https://script.google.com/macros/s/AKfycbyehvpsmVFLLA1Qr6jvAGY6KrxlVoYCMrO_xTSuUlXMqwxzYyuog8ehCClqi9aWHyyc/exec';
 export const MAIN_WEDDING_ID = 'main';
 
 async function testConnection() {
@@ -735,11 +735,7 @@ export async function fetchAllMassageRegistrations(): Promise<MassageRegistratio
 export async function fetchSongWishes(): Promise<SongWish[]> {
   const path = 'songWishes';
   try {
-    const q = query(
-      collection(db, 'songWishes'),
-      where('visibility', '==', 'public'),
-      limit(120),
-    );
+    const q = query(collection(db, 'songWishes'), limit(300));
     const snap = await getDocs(q);
     const items = snap.docs.map((d) => ({
       ...(d.data() as Omit<SongWish, 'id'>),

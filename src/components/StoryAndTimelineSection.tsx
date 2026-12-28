@@ -1,7 +1,12 @@
 import type { User } from 'firebase/auth';
-import { ArrowRight, CheckCircle2, LogIn, Music, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, LogIn, Mail, Music, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { deleteUserMassageRegistration, saveUserMassageRegistration } from '../lib/firebase';
+import { sendWeddingFormEmail } from '../lib/emailService';
+import {
+  deleteUserMassageRegistration,
+  RSVP_NOTIFICATION_EMAIL,
+  saveUserMassageRegistration,
+} from '../lib/firebase';
 import {
   COUPLE_IMAGES,
   FRIDAY_LABEL,
@@ -42,12 +47,25 @@ export function StoryAndTimelineSection({
 }: StoryAndTimelineSectionProps) {
   const [massageModalOpen, setMassageModalOpen] = useState(false);
   const [guestName, setGuestName] = useState(user?.displayName || '');
+  const [guestEmail, setGuestEmail] = useState(user?.email || '');
   const [personCount, setPersonCount] = useState(1);
   const [preferredWindow, setPreferredWindow] = useState<MassageTimeWindow>('flexibel');
   const [notes, setNotes] = useState('');
   const [savingMassage, setSavingMassage] = useState(false);
   const [massageStatus, setMassageStatus] = useState<{
-    type: 'success' | 'error';
+    type: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
+
+  const [lamaModalOpen, setLamaModalOpen] = useState(false);
+  const [lamaName, setLamaName] = useState(user?.displayName || '');
+  const [lamaEmail, setLamaEmail] = useState(user?.email || '');
+  const [lamaAdults, setLamaAdults] = useState(1);
+  const [lamaChildren, setLamaChildren] = useState(0);
+  const [lamaNotes, setLamaNotes] = useState('');
+  const [savingLama, setSavingLama] = useState(false);
+  const [lamaStatus, setLamaStatus] = useState<{
+    type: 'success' | 'warning' | 'error';
     text: string;
   } | null>(null);
 
@@ -58,21 +76,28 @@ export function StoryAndTimelineSection({
       setPreferredWindow(massageRegistration.preferredWindow);
       setNotes(massageRegistration.notes);
     } else if (user?.displayName) {
-      setGuestName(user.displayName);
-      setPersonCount(1);
-      setPreferredWindow('flexibel');
-      setNotes('');
+      setGuestName((prev) => prev || user.displayName || '');
+    }
+    if (user?.email) {
+      setGuestEmail((prev) => prev || user.email || '');
+      setLamaEmail((prev) => prev || user.email || '');
+    }
+    if (user?.displayName) {
+      setLamaName((prev) => prev || user.displayName || '');
     }
   }, [massageRegistration, user]);
 
   useEffect(() => {
-    if (!massageModalOpen) return;
+    if (!massageModalOpen && !lamaModalOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMassageModalOpen(false);
+      if (e.key === 'Escape') {
+        setMassageModalOpen(false);
+        setLamaModalOpen(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [massageModalOpen]);
+  }, [massageModalOpen, lamaModalOpen]);
 
   const groupedSchedule = useMemo(() => {
     const groups: { dayLabel: string; items: ScheduleItem[] }[] = [];
@@ -92,25 +117,60 @@ export function StoryAndTimelineSection({
 
   const handleMassageSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    const trimmedName = guestName.trim();
+    const trimmedEmail = guestEmail.trim();
+    if (!trimmedName || !trimmedEmail) {
+      setMassageStatus({
+        type: 'error',
+        text: 'Bitte gib deinen Namen und deine E-Mail-Adresse ein.',
+      });
+      return;
+    }
+
     setSavingMassage(true);
     setMassageStatus(null);
     try {
-      const saved = await saveUserMassageRegistration(
-        user.uid,
-        {
-          guestName: guestName.trim() || user.displayName || 'Hochzeitsgast',
-          personCount,
-          preferredWindow,
-          notes,
-        },
-        Boolean(massageRegistration),
-      );
-      onMassageChange(saved);
-      setMassageStatus({
-        type: 'success',
-        text: 'Deine Voranmeldung für die Massage am Samstagvormittag ist gespeichert.',
+      let savedInDb = false;
+      if (user) {
+        const saved = await saveUserMassageRegistration(
+          user.uid,
+          {
+            guestName: trimmedName,
+            personCount,
+            preferredWindow,
+            notes,
+          },
+          Boolean(massageRegistration),
+        );
+        onMassageChange(saved);
+        savedInDb = true;
+      }
+
+      const emailResult = await sendWeddingFormEmail({
+        type: 'massage',
+        coupleNames: config.coupleNames,
+        guestName: trimmedName,
+        email: trimmedEmail,
+        personCount,
+        preferredWindow,
+        notes: notes.trim(),
       });
+
+      if (emailResult.sent) {
+        setMassageStatus({
+          type: emailResult.guestConfirmationSent ? 'success' : 'warning',
+          text:
+            `Deine Massage-Voranmeldung wurde an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und in der App gespeichert' : ''}. ` +
+            (emailResult.guestConfirmationSent
+              ? `Eine Bestätigung ging an ${trimmedEmail}.`
+              : `Bestätigungs-E-Mail an ${trimmedEmail} konnte nicht zugestellt werden${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
+        });
+      } else {
+        setMassageStatus({
+          type: 'warning',
+          text: `${savedInDb ? 'In der App gespeichert. ' : ''}${emailResult.errorText ?? 'E-Mail konnte nicht gesendet werden.'}`,
+        });
+      }
     } catch (err) {
       setMassageStatus({
         type: 'error',
@@ -118,6 +178,64 @@ export function StoryAndTimelineSection({
       });
     } finally {
       setSavingMassage(false);
+    }
+  };
+
+  const handleLamaSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = lamaName.trim();
+    const trimmedEmail = lamaEmail.trim();
+    if (!trimmedName || !trimmedEmail) {
+      setLamaStatus({
+        type: 'error',
+        text: 'Bitte gib deinen Namen und deine E-Mail-Adresse ein.',
+      });
+      return;
+    }
+    if (lamaAdults + lamaChildren < 1) {
+      setLamaStatus({
+        type: 'error',
+        text: 'Bitte gib mindestens 1 Person (Erwachsene oder Kinder) an.',
+      });
+      return;
+    }
+
+    setSavingLama(true);
+    setLamaStatus(null);
+    try {
+      const emailResult = await sendWeddingFormEmail({
+        type: 'lama',
+        coupleNames: config.coupleNames,
+        guestName: trimmedName,
+        email: trimmedEmail,
+        adultCount: lamaAdults,
+        childCount: lamaChildren,
+        notes: lamaNotes.trim(),
+      });
+
+      if (emailResult.sent) {
+        setLamaStatus({
+          type: emailResult.guestConfirmationSent ? 'success' : 'warning',
+          text:
+            `Deine Anmeldung für den Lamaspaziergang wurde an ${RSVP_NOTIFICATION_EMAIL} gesendet. ` +
+            (emailResult.guestConfirmationSent
+              ? `Eine Bestätigung ging an ${trimmedEmail}.`
+              : `Bestätigungs-E-Mail an ${trimmedEmail} konnte nicht zugestellt werden${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
+        });
+        setLamaNotes('');
+      } else {
+        setLamaStatus({
+          type: 'warning',
+          text: emailResult.errorText ?? 'Anmeldung konnte gerade nicht per E-Mail gesendet werden.',
+        });
+      }
+    } catch (err) {
+      setLamaStatus({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Anmeldung fehlgeschlagen.',
+      });
+    } finally {
+      setSavingLama(false);
     }
   };
 
@@ -216,6 +334,8 @@ export function StoryAndTimelineSection({
                   </h3>
                   <div className="divide-y divide-zinc-200 border-b border-zinc-200">
                     {group.items.map((item, idx) => {
+                      const isLamaItem =
+                        item.id.includes('lama') || /lama/i.test(item.title);
                       const isMassageItem =
                         item.id.includes('massage') || /massage/i.test(item.title);
                       const isMusicItem =
@@ -243,6 +363,22 @@ export function StoryAndTimelineSection({
                             <p className="text-sm text-zinc-600 leading-relaxed">
                               {item.description}
                             </p>
+
+                            {isLamaItem && (
+                              <div className="mt-4">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setLamaStatus(null);
+                                    setLamaModalOpen(true);
+                                  }}
+                                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors whitespace-nowrap shrink-0"
+                                >
+                                  <Mail className="w-3.5 h-3.5" />
+                                  <span>Für Lamaspaziergang anmelden</span>
+                                </button>
+                              </div>
+                            )}
 
                             {isMassageItem && (
                               <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -387,36 +523,37 @@ export function StoryAndTimelineSection({
               Bescheid!
             </p>
 
-            {!user ? (
-              <div className="space-y-4 border-t border-zinc-200 pt-5">
-                <p className="text-sm text-zinc-600">
-                  Bitte melde dich kurz mit Google an, damit wir deine Voranmeldung zuordnen
-                  können.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void onSignIn()}
-                  className="inline-flex items-center gap-2 px-5 py-3 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors whitespace-nowrap"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>Anmelden &amp; Massage vormerken</span>
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleMassageSubmit} className="space-y-4">
-                {massageStatus && (
-                  <div
-                    role="status"
-                    className={`border p-3 text-xs ${
-                      massageStatus.type === 'success'
-                        ? 'border-[#244033]/30 bg-emerald-50/40 text-[#1a3026]'
-                        : 'border-red-300 bg-red-50 text-red-900'
-                    }`}
+            <form onSubmit={handleMassageSubmit} className="space-y-4">
+              {!user && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 text-xs text-zinc-500">
+                  <span>Ohne Anmeldung möglich · Bestätigung per E-Mail</span>
+                  <button
+                    type="button"
+                    onClick={() => void onSignIn()}
+                    className="inline-flex items-center gap-1 text-[#244033] underline underline-offset-4 hover:text-[#1a3026] whitespace-nowrap"
                   >
-                    {massageStatus.text}
-                  </div>
-                )}
+                    <LogIn className="w-3 h-3" />
+                    <span>Optional mit Google</span>
+                  </button>
+                </div>
+              )}
 
+              {massageStatus && (
+                <div
+                  role="status"
+                  className={`border p-3 text-xs ${
+                    massageStatus.type === 'success'
+                      ? 'border-[#244033]/30 bg-emerald-50/40 text-[#1a3026]'
+                      : massageStatus.type === 'warning'
+                        ? 'border-amber-300 bg-amber-50 text-amber-950'
+                        : 'border-red-300 bg-red-50 text-red-900'
+                  }`}
+                >
+                  {massageStatus.text}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label
                     htmlFor="massage-name"
@@ -436,95 +573,280 @@ export function StoryAndTimelineSection({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label
-                      htmlFor="massage-count"
-                      className="block text-xs font-medium text-zinc-700 mb-1"
-                    >
-                      Personenanzahl
-                    </label>
-                    <select
-                      id="massage-count"
-                      value={personCount}
-                      onChange={(e) => setPersonCount(Number(e.target.value))}
-                      className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 tabular-nums focus:outline-none focus:border-[#244033]"
-                    >
-                      {[1, 2, 3, 4].map((n) => (
-                        <option key={n} value={n}>
-                          {n} {n === 1 ? 'Person' : 'Personen'}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div>
+                  <label
+                    htmlFor="massage-email"
+                    className="block text-xs font-medium text-zinc-700 mb-1"
+                  >
+                    E-Mail für Bestätigung *
+                  </label>
+                  <input
+                    id="massage-email"
+                    type="email"
+                    required
+                    maxLength={VALIDATION_LIMITS.emailMax}
+                    value={guestEmail}
+                    onChange={(e) => setGuestEmail(e.target.value)}
+                    placeholder="name@beispiel.de"
+                    className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                  />
+                </div>
+              </div>
 
-                  <div>
-                    <label
-                      htmlFor="massage-window"
-                      className="block text-xs font-medium text-zinc-700 mb-1"
-                    >
-                      Wunschzeitfenster
-                    </label>
-                    <select
-                      id="massage-window"
-                      value={preferredWindow}
-                      onChange={(e) => setPreferredWindow(e.target.value as MassageTimeWindow)}
-                      className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
-                    >
-                      {MASSAGE_WINDOWS.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="massage-count"
+                    className="block text-xs font-medium text-zinc-700 mb-1"
+                  >
+                    Personenanzahl
+                  </label>
+                  <select
+                    id="massage-count"
+                    value={personCount}
+                    onChange={(e) => setPersonCount(Number(e.target.value))}
+                    className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 tabular-nums focus:outline-none focus:border-[#244033]"
+                  >
+                    {[1, 2, 3, 4].map((n) => (
+                      <option key={n} value={n}>
+                        {n} {n === 1 ? 'Person' : 'Personen'}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
                   <label
-                    htmlFor="massage-notes"
+                    htmlFor="massage-window"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    Hinweis / Wunsch (optional)
+                    Wunschzeitfenster
+                  </label>
+                  <select
+                    id="massage-window"
+                    value={preferredWindow}
+                    onChange={(e) => setPreferredWindow(e.target.value as MassageTimeWindow)}
+                    className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                  >
+                    {MASSAGE_WINDOWS.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="massage-notes"
+                  className="block text-xs font-medium text-zinc-700 mb-1"
+                >
+                  Hinweis / Wunsch (optional)
+                </label>
+                <input
+                  id="massage-notes"
+                  type="text"
+                  maxLength={VALIDATION_LIMITS.massageNotesMax}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="z. B. Nacken/Rücken oder Name der zweiten Person"
+                  className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <button
+                  type="submit"
+                  disabled={savingMassage}
+                  className="px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
+                >
+                  {savingMassage
+                    ? 'Wird gesendet…'
+                    : massageRegistration
+                      ? 'Voranmeldung aktualisieren'
+                      : 'Verbindlich vormerken'}
+                </button>
+
+                {user && massageRegistration && (
+                  <button
+                    type="button"
+                    disabled={savingMassage}
+                    onClick={() => void handleMassageCancel()}
+                    className="inline-flex items-center gap-1.5 text-xs text-zinc-600 hover:text-red-700 whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Vormerkung stornieren</span>
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Lamaspaziergang Registration Modal */}
+      {lamaModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="lama-modal-title"
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          onClick={() => setLamaModalOpen(false)}
+        >
+          <div
+            className="relative max-w-lg w-full bg-white border border-zinc-200 p-7 sm:p-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLamaModalOpen(false)}
+              aria-label="Fenster schließen"
+              className="absolute top-5 right-5 p-2 border border-zinc-200 text-zinc-600 hover:text-zinc-900"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <p className="text-xs text-zinc-500 mb-1.5">
+              Samstag, 28.08.2027 · 10:00 – 11:30 Uhr
+            </p>
+            <h3
+              id="lama-modal-title"
+              className="font-serif text-2xl font-medium text-zinc-900 mb-2"
+            >
+              Lamaspaziergang-Anmeldung
+            </h3>
+            <p className="text-sm text-zinc-600 leading-relaxed mb-6">
+              Meldet euch kurz ohne Anmeldung für unseren gemeinsamen Spaziergang mit den Lamas an —
+              ihr bekommt sofort eine Bestätigung per E-Mail.
+            </p>
+
+            <form onSubmit={handleLamaSubmit} className="space-y-4">
+              {lamaStatus && (
+                <div
+                  role="status"
+                  className={`border p-3 text-xs ${
+                    lamaStatus.type === 'success'
+                      ? 'border-[#244033]/30 bg-emerald-50/40 text-[#1a3026]'
+                      : lamaStatus.type === 'warning'
+                        ? 'border-amber-300 bg-amber-50 text-amber-950'
+                        : 'border-red-300 bg-red-50 text-red-900'
+                  }`}
+                >
+                  {lamaStatus.text}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="lama-name"
+                    className="block text-xs font-medium text-zinc-700 mb-1"
+                  >
+                    Dein Name *
                   </label>
                   <input
-                    id="massage-notes"
+                    id="lama-name"
                     type="text"
-                    maxLength={VALIDATION_LIMITS.massageNotesMax}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="z. B. Nacken/Rücken oder Name der zweiten Person"
+                    required
+                    maxLength={VALIDATION_LIMITS.guestNameMax}
+                    value={lamaName}
+                    onChange={(e) => setLamaName(e.target.value)}
+                    placeholder="Vor- und Nachname"
                     className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                  <button
-                    type="submit"
-                    disabled={savingMassage}
-                    className="px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
+                <div>
+                  <label
+                    htmlFor="lama-email"
+                    className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    {savingMassage
-                      ? 'Wird gespeichert…'
-                      : massageRegistration
-                        ? 'Voranmeldung aktualisieren'
-                        : 'Verbindlich vormerken'}
-                  </button>
-
-                  {massageRegistration && (
-                    <button
-                      type="button"
-                      disabled={savingMassage}
-                      onClick={() => void handleMassageCancel()}
-                      className="inline-flex items-center gap-1.5 text-xs text-zinc-600 hover:text-red-700 whitespace-nowrap"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Vormerkung stornieren</span>
-                    </button>
-                  )}
+                    E-Mail für Bestätigung *
+                  </label>
+                  <input
+                    id="lama-email"
+                    type="email"
+                    required
+                    maxLength={VALIDATION_LIMITS.emailMax}
+                    value={lamaEmail}
+                    onChange={(e) => setLamaEmail(e.target.value)}
+                    placeholder="name@beispiel.de"
+                    className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                  />
                 </div>
-              </form>
-            )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="lama-adults"
+                    className="block text-xs font-medium text-zinc-700 mb-1"
+                  >
+                    Anzahl Erwachsene
+                  </label>
+                  <select
+                    id="lama-adults"
+                    value={lamaAdults}
+                    onChange={(e) => setLamaAdults(Number(e.target.value))}
+                    className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 tabular-nums focus:outline-none focus:border-[#244033]"
+                  >
+                    {[0, 1, 2, 3, 4].map((n) => (
+                      <option key={n} value={n}>
+                        {n} {n === 1 ? 'Erwachsener' : 'Erwachsene'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="lama-children"
+                    className="block text-xs font-medium text-zinc-700 mb-1"
+                  >
+                    Anzahl Kinder
+                  </label>
+                  <select
+                    id="lama-children"
+                    value={lamaChildren}
+                    onChange={(e) => setLamaChildren(Number(e.target.value))}
+                    className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 tabular-nums focus:outline-none focus:border-[#244033]"
+                  >
+                    {[0, 1, 2, 3, 4].map((n) => (
+                      <option key={n} value={n}>
+                        {n} {n === 1 ? 'Kind' : 'Kinder'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="lama-notes"
+                  className="block text-xs font-medium text-zinc-700 mb-1"
+                >
+                  Hinweis (optional)
+                </label>
+                <input
+                  id="lama-notes"
+                  type="text"
+                  maxLength={VALIDATION_LIMITS.massageNotesMax}
+                  value={lamaNotes}
+                  onChange={(e) => setLamaNotes(e.target.value)}
+                  placeholder="z. B. Alter der Kinder oder Kinderwagen"
+                  className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingLama}
+                className="px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
+              >
+                {savingLama ? 'Wird gesendet…' : 'Für Lamaspaziergang anmelden'}
+              </button>
+            </form>
           </div>
         </div>
       )}

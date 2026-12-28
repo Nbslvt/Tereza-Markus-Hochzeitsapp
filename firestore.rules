@@ -433,10 +433,16 @@ service cloud.firestore {
       );
     }
 
-    // Public Song Wishes for the 20:00 Music & Party
+    // Song Wishes for the 20:00 Music & Party (Full list visible to Admin only; owner may read own)
     match /songWishes/{wishId} {
-      allow get: if isValidId(wishId) && existing().visibility == 'public';
-      allow list: if existing().visibility == 'public' || isAdmin();
+      allow get: if isVerified() && isValidId(wishId) && (
+        isAdmin() ||
+        existing().userId == request.auth.uid
+      );
+      allow list: if isVerified() && (
+        isAdmin() ||
+        existing().userId == request.auth.uid
+      );
       allow create: if isVerified() && isValidId(wishId) &&
         isValidSongWish(incoming()) &&
         incoming().userId == request.auth.uid &&

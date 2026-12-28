@@ -332,6 +332,52 @@ export function CouplePlannerSection({
     }
   };
 
+  const handleExportSongsCsv = () => {
+    const headers = ['Nr.', 'Interpret / Band', 'Songtitel', 'Gewünscht von', 'Hinweis'];
+    const escape = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
+    const rows = songWishes.map((w, idx) => [
+      idx + 1,
+      w.artist,
+      w.title,
+      w.guestName,
+      w.note || '',
+    ]);
+    const csvContent = [
+      headers.map(escape).join(';'),
+      ...rows.map((r) => r.map(escape).join(';')),
+    ].join('\n');
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'hochzeit-wunschlieder.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportSongsTxt = () => {
+    const lines = [
+      `Wunschlieder – Hochzeit ${config.coupleNames} (Samstag ab 20:00 Uhr)`,
+      '================================================================',
+      '',
+      ...songWishes.map(
+        (w, idx) =>
+          `${String(idx + 1).padStart(2, '0')}. ${w.artist} — ${w.title} (von ${w.guestName})${w.note ? ` · ${w.note}` : ''}`,
+      ),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'hochzeit-wunschlieder.txt';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const totalMassagePersons = useMemo(
     () => massageList.reduce((acc, item) => acc + item.personCount, 0),
     [massageList],
@@ -694,18 +740,36 @@ export function CouplePlannerSection({
 
                 {/* Song Wishes */}
                 <div className="lg:col-span-6 bg-white border border-zinc-200 p-6 lg:p-8 space-y-5">
-                  <div className="flex items-baseline justify-between gap-4 border-b border-zinc-200 pb-4">
+                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 pb-4">
                     <div>
                       <h2 className="font-serif text-2xl font-medium text-zinc-900">
                         Wunschlieder ab 20:00 Uhr
                       </h2>
                       <p className="text-xs text-zinc-500 mt-0.5">
-                        Eingereicht über den Musikwunsch-Link
+                        Nur für das Brautpaar sichtbar · {songWishes.length}{' '}
+                        {songWishes.length === 1 ? 'Lied' : 'Lieder'}
                       </p>
                     </div>
-                    <span className="font-serif text-2xl font-medium text-[#244033] tabular-nums">
-                      {songWishes.length}
-                    </span>
+                    {songWishes.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleExportSongsCsv}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-zinc-300 bg-white text-xs font-medium text-zinc-800 hover:bg-zinc-50 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>CSV (Excel)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExportSongsTxt}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-zinc-300 bg-white text-xs font-medium text-zinc-800 hover:bg-zinc-50 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>TXT-Liste</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {songWishes.length === 0 ? (

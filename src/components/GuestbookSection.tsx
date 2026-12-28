@@ -1,11 +1,17 @@
 import type { User } from 'firebase/auth';
 import type { Timestamp } from 'firebase/firestore';
-import { LogIn, Trash2 } from 'lucide-react';
+import { LogIn, Send, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { createGuestbookEntry, deleteGuestbookEntry } from '../lib/firebase';
-import { type GuestbookEntry, VALIDATION_LIMITS } from '../types/wedding';
+import { sendWeddingFormEmail } from '../lib/emailService';
+import {
+  createGuestbookEntry,
+  deleteGuestbookEntry,
+  RSVP_NOTIFICATION_EMAIL,
+} from '../lib/firebase';
+import { type GuestbookEntry, VALIDATION_LIMITS, type WeddingConfig } from '../types/wedding';
 
 interface GuestbookSectionProps {
+  config: WeddingConfig;
   entries: GuestbookEntry[];
   loading: boolean;
   error: string | null;
@@ -26,6 +32,7 @@ function formatEntryDate(createdAt: unknown): string {
 }
 
 export function GuestbookSection({
+  config,
   entries,
   loading,
   error,
@@ -35,30 +42,80 @@ export function GuestbookSection({
   onEntriesChange,
 }: GuestbookSectionProps) {
   const [authorName, setAuthorName] = useState(user?.displayName || '');
+  const [authorEmail, setAuthorEmail] = useState(user?.email || '');
   const [relation, setRelation] = useState('Freunde des Brautpaars');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     if (user?.displayName && !authorName) {
       setAuthorName(user.displayName);
     }
-  }, [user, authorName]);
+    if (user?.email && !authorEmail) {
+      setAuthorEmail(user.email);
+    }
+  }, [user, authorName, authorEmail]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    const trimmedName = authorName.trim();
+    const trimmedEmail = authorEmail.trim();
+    const trimmedMessage = message.trim();
+
+    if (!trimmedName || !trimmedEmail || trimmedMessage.length < VALIDATION_LIMITS.guestbookMessageMin) {
+      setFeedback({
+        type: 'error',
+        text: 'Bitte gib Name, gültige E-Mail und deine Nachricht ein.',
+      });
+      return;
+    }
+
     setSubmitting(true);
-    setFormError(null);
+    setFeedback(null);
 
     try {
-      const nameToUse = authorName.trim() || user.displayName || 'Hochzeitsgast';
-      const created = await createGuestbookEntry(user.uid, nameToUse, relation, message);
-      onEntriesChange([created, ...entries]);
+      let savedInDb = false;
+      if (user) {
+        const created = await createGuestbookEntry(user.uid, trimmedName, relation, trimmedMessage);
+        onEntriesChange([created, ...entries]);
+        savedInDb = true;
+      }
+
+      const emailResult = await sendWeddingFormEmail({
+        type: 'guestbook',
+        coupleNames: config.coupleNames,
+        guestName: trimmedName,
+        email: trimmedEmail,
+        relation: relation.trim(),
+        message: trimmedMessage,
+      });
+
       setMessage('');
+
+      if (emailResult.sent) {
+        setFeedback({
+          type: emailResult.guestConfirmationSent ? 'success' : 'warning',
+          text:
+            `Vielen Dank für deine lieben Worte! Dein Eintrag wurde an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und direkt im Gästebuch veröffentlicht' : ''}. ` +
+            (emailResult.guestConfirmationSent
+              ? `Du hast eine Bestätigung an ${trimmedEmail} erhalten.`
+              : `Hinweis: Bestätigungs-E-Mail an ${trimmedEmail} konnte nicht zugestellt werden${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
+        });
+      } else {
+        setFeedback({
+          type: 'warning',
+          text: `${savedInDb ? 'Dein Eintrag wurde im Gästebuch veröffentlicht. ' : ''}${emailResult.errorText ?? 'E-Mail konnte gerade nicht gesendet werden.'}`,
+        });
+      }
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Eintrag konnte nicht gespeichert werden.');
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Eintrag konnte nicht gespeichert werden.',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -69,7 +126,10 @@ export function GuestbookSection({
       await deleteGuestbookEntry(entryId);
       onEntriesChange(entries.filter((entry) => entry.id !== entryId));
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Eintrag konnte nicht gelöscht werden.');
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Eintrag konnte nicht gelöscht werden.',
+      });
     }
   };
 
@@ -86,108 +146,134 @@ export function GuestbookSection({
               Digitales Gästebuch
             </h2>
             <p className="text-sm text-zinc-600 leading-relaxed mb-8">
-              Hinterlasst uns schon vor der Hochzeit oder direkt am Festtag ein paar persönliche
-              Zeilen, Tipps für die Ehe oder gemeinsame Erinnerungen.
+              Hinterlasst uns ganz ohne Anmeldung ein paar persönliche Zeilen, Tipps für die Ehe
+              oder gemeinsame Erinnerungen — ihr bekommt anschließend eine Bestätigung per E-Mail.
             </p>
 
-            {!user ? (
-              <div className="border border-zinc-200 bg-[#FAFAF8] p-6 space-y-4">
-                <p className="text-sm text-zinc-700 leading-relaxed">
-                  Um einen öffentlichen Glückwunsch ins Gästebuch einzutragen, melde dich kurz mit
-                  Google an.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void onSignIn()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors whitespace-nowrap"
+            <form
+              onSubmit={handleSubmit}
+              className="border border-zinc-200 bg-[#FAFAF8] p-6 space-y-4"
+            >
+              {!user && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 text-xs text-zinc-500">
+                  <span>Ohne Anmeldung möglich</span>
+                  <button
+                    type="button"
+                    onClick={() => void onSignIn()}
+                    className="inline-flex items-center gap-1 text-[#244033] underline underline-offset-4 hover:text-[#1a3026] whitespace-nowrap"
+                  >
+                    <LogIn className="w-3 h-3" />
+                    <span>Optional mit Google (sofort sichtbar)</span>
+                  </button>
+                </div>
+              )}
+
+              {feedback && (
+                <div
+                  role="status"
+                  className={`border p-3 text-xs ${
+                    feedback.type === 'success'
+                      ? 'border-[#244033]/30 bg-emerald-50/40 text-[#1a3026]'
+                      : feedback.type === 'warning'
+                        ? 'border-amber-300 bg-amber-50 text-amber-950'
+                        : 'border-red-300 bg-red-50 text-red-900'
+                  }`}
                 >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Anmelden &amp; Glückwunsch schreiben</span>
-                </button>
+                  {feedback.text}
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="gb-name"
+                  className="block text-xs font-medium text-zinc-700 mb-1.5"
+                >
+                  Dein Name *
+                </label>
+                <input
+                  id="gb-name"
+                  type="text"
+                  required
+                  maxLength={VALIDATION_LIMITS.authorNameMax}
+                  value={authorName}
+                  onChange={(e) => setAuthorName(e.target.value)}
+                  placeholder="Vor- und Nachname"
+                  className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                />
               </div>
-            ) : (
-              <form
-                onSubmit={handleSubmit}
-                className="border border-zinc-200 bg-[#FAFAF8] p-6 space-y-4"
-              >
-                {formError && (
-                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 p-3">
-                    {formError}
-                  </p>
-                )}
 
-                <div>
-                  <label
-                    htmlFor="gb-name"
-                    className="block text-xs font-medium text-zinc-700 mb-1.5"
-                  >
-                    Dein Name *
-                  </label>
-                  <input
-                    id="gb-name"
-                    type="text"
-                    required
-                    maxLength={VALIDATION_LIMITS.authorNameMax}
-                    value={authorName}
-                    onChange={(e) => setAuthorName(e.target.value)}
-                    placeholder="Vor- und Nachname"
-                    className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="gb-relation"
-                    className="block text-xs font-medium text-zinc-700 mb-1.5"
-                  >
-                    Woher kennt ihr das Brautpaar? *
-                  </label>
-                  <input
-                    id="gb-relation"
-                    type="text"
-                    required
-                    maxLength={VALIDATION_LIMITS.relationMax}
-                    value={relation}
-                    onChange={(e) => setRelation(e.target.value)}
-                    placeholder="z. B. Familie, Freunde, Vinschgau, Nachbarschaft"
-                    className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label
-                      htmlFor="gb-message"
-                      className="block text-xs font-medium text-zinc-700"
-                    >
-                      Eure Nachricht *
-                    </label>
-                    <span className="text-xs text-zinc-400 tabular-nums">
-                      {message.length}/{VALIDATION_LIMITS.guestbookMessageMax}
-                    </span>
-                  </div>
-                  <textarea
-                    id="gb-message"
-                    required
-                    rows={4}
-                    minLength={VALIDATION_LIMITS.guestbookMessageMin}
-                    maxLength={VALIDATION_LIMITS.guestbookMessageMax}
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Alles Liebe für euren gemeinsamen Weg…"
-                    className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
+              <div>
+                <label
+                  htmlFor="gb-email"
+                  className="block text-xs font-medium text-zinc-700 mb-1.5"
                 >
-                  {submitting ? 'Wird veröffentlicht…' : 'Eintrag veröffentlichen'}
-                </button>
-              </form>
-            )}
+                  E-Mail für Bestätigung *
+                </label>
+                <input
+                  id="gb-email"
+                  type="email"
+                  required
+                  maxLength={VALIDATION_LIMITS.emailMax}
+                  value={authorEmail}
+                  onChange={(e) => setAuthorEmail(e.target.value)}
+                  placeholder="name@beispiel.de"
+                  className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="gb-relation"
+                  className="block text-xs font-medium text-zinc-700 mb-1.5"
+                >
+                  Woher kennt ihr das Brautpaar? *
+                </label>
+                <input
+                  id="gb-relation"
+                  type="text"
+                  required
+                  maxLength={VALIDATION_LIMITS.relationMax}
+                  value={relation}
+                  onChange={(e) => setRelation(e.target.value)}
+                  placeholder="z. B. Familie, Freunde, Vinschgau, Nachbarschaft"
+                  className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="gb-message"
+                    className="block text-xs font-medium text-zinc-700"
+                  >
+                    Eure Nachricht *
+                  </label>
+                  <span className="text-xs text-zinc-400 tabular-nums">
+                    {message.length}/{VALIDATION_LIMITS.guestbookMessageMax}
+                  </span>
+                </div>
+                <textarea
+                  id="gb-message"
+                  required
+                  rows={4}
+                  minLength={VALIDATION_LIMITS.guestbookMessageMin}
+                  maxLength={VALIDATION_LIMITS.guestbookMessageMax}
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder="Alles Liebe für euren gemeinsamen Weg…"
+                  className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{submitting ? 'Wird gesendet…' : 'Glückwunsch absenden'}</span>
+              </button>
+            </form>
           </div>
 
           {/* Right Entries Column */}

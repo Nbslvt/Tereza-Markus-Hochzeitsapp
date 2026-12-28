@@ -109,8 +109,6 @@ function WeddingAppContent() {
   const [photosError, setPhotosError] = useState<string | null>(null);
 
   const [songWishes, setSongWishes] = useState<SongWish[]>([]);
-  const [loadingSongWishes, setLoadingSongWishes] = useState(true);
-  const [songWishesError, setSongWishesError] = useState<string | null>(null);
 
   const [massageRegistration, setMassageRegistration] = useState<MassageRegistration | null>(null);
 
@@ -220,6 +218,18 @@ function WeddingAppContent() {
         if (!cancelled) setLoadingPhotos(false);
       });
 
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user || !isAdmin) {
+      setSongWishes([]);
+      return;
+    }
+
+    let cancelled = false;
     fetchSongWishes()
       .then((items) => {
         if (!cancelled) {
@@ -228,19 +238,14 @@ function WeddingAppContent() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setSongWishesError(
-            err instanceof Error ? err.message : 'Musikwünsche konnten nicht geladen werden.',
-          );
+          console.error('Could not load songWishes:', err);
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingSongWishes(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [user, isAdmin]);
 
   useEffect(() => {
     const hash = window.location.hash.replace('#', '');
@@ -373,12 +378,11 @@ function WeddingAppContent() {
             <SongWishesSection
               config={config}
               wishes={songWishes}
-              loading={loadingSongWishes}
-              error={songWishesError}
               user={user}
               isAdmin={isAdmin}
               onSignIn={handleSignIn}
               onWishesChange={setSongWishes}
+              onOpenPlanner={() => handleSelectMode('planner')}
             />
             <RsvpSection
               config={config}
@@ -388,6 +392,7 @@ function WeddingAppContent() {
               onSignOut={handleSignOut}
             />
             <GuestbookSection
+              config={config}
               entries={guestbook}
               loading={loadingGuestbook}
               error={guestbookError}
