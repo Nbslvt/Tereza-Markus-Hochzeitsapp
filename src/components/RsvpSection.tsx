@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   deleteUserRsvp,
   fetchUserRsvp,
+  RSVP_APPS_SCRIPT_URL,
   RSVP_NOTIFICATION_EMAIL,
   saveUserRsvp,
 } from '../lib/firebase';
@@ -180,64 +181,67 @@ export function RsvpSection({
 
   const sendNotificationEmail = async (): Promise<{
     sent: boolean;
-    needsActivation: boolean;
+    guestConfirmationSent: boolean;
+    notConfigured: boolean;
     errorText?: string;
   }> => {
+    if (!RSVP_APPS_SCRIPT_URL) {
+      return {
+        sent: false,
+        guestConfirmationSent: false,
+        notConfigured: true,
+        errorText:
+          'Der automatische E-Mail-Versand (inkl. Bestätigungs-E-Mail an den Gast) ist noch nicht mit dem Google-Script verbunden.',
+      };
+    }
+
     const payload = {
-      _subject:
-        attendance === 'attending'
-          ? `Hochzeits-Zusage: ${guestName.trim()} (${adultCount} Erw., ${childCount} Ki.)`
-          : `Hochzeits-Absage: ${guestName.trim()}`,
-      _replyto: email.trim(),
-      _template: 'table',
-      _captcha: 'false',
-      Status: attendance === 'attending' ? 'Zusage' : 'Absage',
-      Name: guestName.trim(),
-      'E-Mail': email.trim(),
-      'Anzahl Erwachsene': attendance === 'attending' ? String(adultCount) : '0',
-      'Anzahl Kinder': attendance === 'attending' ? String(childCount) : '0',
-      Gesamtpersonen: attendance === 'attending' ? String(totalGuests) : '0',
-      'Übernachtung 27.08.2027':
-        attendance === 'attending' ? (stayAug27 ? 'Ja' : 'Nein') : '—',
-      'Übernachtung 28.08.2027':
-        attendance === 'attending' ? (stayAug28 ? 'Ja' : 'Nein') : '—',
-      Begleitpersonen: companionNames.trim() || '—',
-      'Allergien / Hinweise': dietaryNotes.trim() || '—',
-      Nachricht: notes.trim() || '—',
+      coupleNames: config.coupleNames,
+      guestName: guestName.trim(),
+      email: email.trim(),
+      attendance,
+      adultCount: attendance === 'attending' ? adultCount : 0,
+      childCount: attendance === 'attending' ? childCount : 0,
+      stayAug27: attendance === 'attending' ? stayAug27 : false,
+      stayAug28: attendance === 'attending' ? stayAug28 : false,
+      companionNames: companionNames.trim(),
+      dietaryNotes: dietaryNotes.trim(),
+      notes: notes.trim(),
     };
 
     try {
-      const response = await fetch(`https://formsubmit.co/ajax/${RSVP_NOTIFICATION_EMAIL}`, {
+      const response = await fetch(RSVP_APPS_SCRIPT_URL, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
+          'Content-Type': 'text/plain;charset=utf-8',
         },
         body: JSON.stringify(payload),
       });
 
       const data = (await response.json().catch(() => ({}))) as {
-        success?: string | boolean;
-        message?: string;
+        ok?: boolean;
+        guestConfirmationSent?: boolean;
+        error?: string;
       };
-      const message = String(data.message || '');
-      const isOk = data.success === true || data.success === 'true';
 
-      if (isOk) {
-        return { sent: true, needsActivation: false };
-      }
-      if (/activat|confirm/i.test(message)) {
-        return { sent: false, needsActivation: true };
+      if (response.ok && data.ok) {
+        return {
+          sent: true,
+          guestConfirmationSent: Boolean(data.guestConfirmationSent),
+          notConfigured: false,
+        };
       }
       return {
         sent: false,
-        needsActivation: false,
-        errorText: message || 'E-Mail konnte gerade nicht automatisch zugestellt werden.',
+        guestConfirmationSent: false,
+        notConfigured: false,
+        errorText: data.error || 'E-Mail konnte gerade nicht automatisch zugestellt werden.',
       };
     } catch {
       return {
         sent: false,
-        needsActivation: false,
+        guestConfirmationSent: false,
+        notConfigured: false,
         errorText: 'Keine Verbindung zum E-Mail-Dienst.',
       };
     }
@@ -293,23 +297,20 @@ export function RsvpSection({
       const emailResult = await sendNotificationEmail();
 
       if (emailResult.sent) {
+        const guestConfirmNote = emailResult.guestConfirmationSent
+          ? ` Eine Bestätigung wurde außerdem an ${email.trim()} gesendet.`
+          : '';
         setStatusMessage({
           type: 'success',
           text:
             attendance === 'attending'
-              ? `Vielen Dank! Deine Zusage wurde automatisch per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und in der Gästeliste gespeichert' : ''}.`
-              : `Vielen Dank für deine Rückmeldung! Sie wurde automatisch per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und gespeichert' : ''}.`,
-        });
-      } else if (emailResult.needsActivation) {
-        setStatusMessage({
-          type: 'warning',
-          text: `Der automatische E-Mail-Versand wurde angestoßen. Da dies die erste Nachricht ist, wurde einmalig ein Aktivierungslink an ${RSVP_NOTIFICATION_EMAIL} gesendet — bitte dort kurz bestätigen. Du kannst die Rückmeldung zusätzlich auch direkt per Mail-App senden:`,
-          mailtoHref,
+              ? `Vielen Dank! Deine Zusage wurde automatisch per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und in der Gästeliste gespeichert' : ''}.${guestConfirmNote}`
+              : `Vielen Dank für deine Rückmeldung! Sie wurde automatisch per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und gespeichert' : ''}.${guestConfirmNote}`,
         });
       } else {
         setStatusMessage({
           type: 'warning',
-          text: `${savedInDb ? 'Deine Rückmeldung wurde in der App gespeichert. ' : ''}${emailResult.errorText ?? 'Automatischer E-Mail-Versand derzeit nicht erreichbar.'} Bitte sende sie zur Sicherheit kurz über dein E-Mail-Programm:`,
+          text: `${savedInDb ? 'Deine Rückmeldung wurde in der App gespeichert. ' : ''}${emailResult.errorText ?? 'Automatischer E-Mail-Versand derzeit nicht erreichbar.'} Du kannst sie direkt über dein E-Mail-Programm senden:`,
           mailtoHref,
         });
       }
@@ -361,9 +362,9 @@ export function RsvpSection({
               <p className="text-sm text-zinc-600 leading-relaxed max-w-[44ch]">
                 Bitte gebt uns kurz über das Formular Bescheid, mit wie vielen Erwachsenen und
                 Kindern ihr kommt und an welchen Nächten (27. oder 28. August) ihr eine
-                Übernachtung benötigt. Eure Antwort wird automatisch per E-Mail an{' '}
+                Übernachtung benötigt. Eure Antwort wird automatisch an{' '}
                 <span className="font-medium text-zinc-900">{RSVP_NOTIFICATION_EMAIL}</span>{' '}
-                geschickt.
+                geschickt — und ihr erhaltet eine Bestätigungs-E-Mail an eure angegebene Adresse.
               </p>
             </div>
 
