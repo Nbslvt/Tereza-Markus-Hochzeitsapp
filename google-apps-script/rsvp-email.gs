@@ -186,9 +186,13 @@ function handleGuestbook(data) {
 }
 
 function doPost(e) {
+  let requestType = 'rsvp';
   try {
     const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
     const data = JSON.parse(raw);
+    if (data && typeof data.type === 'string') {
+      requestType = data.type;
+    }
 
     if (data.type === 'lama') return handleLama(data);
     if (data.type === 'massage') return handleMassage(data);
@@ -202,7 +206,7 @@ function doPost(e) {
     const coupleNames = singleLine(data.coupleNames || 'Tereza & Markus', 80);
 
     if (!guestName || !EMAIL_REGEX.test(guestEmail)) {
-      return jsonResponse({ ok: false, error: 'Bitte gültigen Namen und E-Mail angeben.' });
+      return jsonResponse({ ok: false, type: requestType, error: 'Bitte gültigen Namen und E-Mail angeben.' });
     }
 
     const adultCount = Math.max(0, Math.min(4, Math.round(Number(data.adultCount) || 0)));
@@ -210,7 +214,7 @@ function doPost(e) {
     const totalGuests = attendance === 'attending' ? adultCount + childCount : 0;
 
     if (attendance === 'attending' && totalGuests < 1) {
-      return jsonResponse({ ok: false, error: 'Bitte mindestens 1 Person angeben.' });
+      return jsonResponse({ ok: false, type: requestType, error: 'Bitte mindestens 1 Person angeben.' });
     }
 
     const stayAug27 = attendance === 'attending' && Boolean(data.stayAug27);
@@ -259,6 +263,7 @@ function doPost(e) {
   } catch (err) {
     return jsonResponse({
       ok: false,
+      type: requestType,
       error: 'Fehler beim E-Mail-Versand: ' + String(err && err.message ? err.message : err),
     });
   }

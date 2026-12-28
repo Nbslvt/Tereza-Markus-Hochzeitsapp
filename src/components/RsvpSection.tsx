@@ -1,6 +1,6 @@
 import type { User } from 'firebase/auth';
 import { CheckCircle2, LogIn, LogOut, Mail, Send, Trash2, XCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   deleteUserRsvp,
   fetchUserRsvp,
@@ -87,6 +87,13 @@ export function RsvpSection({
     text: string;
     mailtoHref?: string;
   } | null>(null);
+  const statusRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (statusMessage && statusRef.current) {
+      statusRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [statusMessage]);
 
   const [guestName, setGuestName] = useState('');
   const [email, setEmail] = useState('');
@@ -210,6 +217,9 @@ export function RsvpSection({
       notes: notes.trim(),
     };
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+
     try {
       const response = await fetch(RSVP_APPS_SCRIPT_URL, {
         method: 'POST',
@@ -217,14 +227,29 @@ export function RsvpSection({
           'Content-Type': 'text/plain;charset=utf-8',
         },
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
 
-      const data = (await response.json().catch(() => ({}))) as {
+      const rawText = await response.text().catch(() => '');
+      let data: {
         ok?: boolean;
         guestConfirmationSent?: boolean;
         guestError?: string;
         error?: string;
-      };
+      } = {};
+
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as typeof data;
+        } catch {
+          return {
+            sent: false,
+            guestConfirmationSent: false,
+            notConfigured: false,
+            errorText: `Unerwartete Antwort vom E-Mail-Dienst (HTTP ${response.status}). Bitte prüfe „Ausführungen“ in Google Apps Script.`,
+          };
+        }
+      }
 
       if (response.ok && data.ok) {
         return {
@@ -238,24 +263,39 @@ export function RsvpSection({
         sent: false,
         guestConfirmationSent: false,
         notConfigured: false,
-        errorText: data.error || 'E-Mail konnte gerade nicht automatisch zugestellt werden.',
+        errorText: data.error || `E-Mail konnte gerade nicht automatisch zugestellt werden (HTTP ${response.status}).`,
       };
-    } catch {
+    } catch (err) {
+      const isTimeout = err instanceof Error && err.name === 'AbortError';
       return {
         sent: false,
         guestConfirmationSent: false,
         notConfigured: false,
-        errorText: 'Keine Verbindung zum E-Mail-Dienst.',
+        errorText: isTimeout
+          ? 'Der E-Mail-Dienst hat zu lange gebraucht (Zeitüberschreitung). Bitte prüfe ggf. dein Postfach oder nutze den E-Mail-Button.'
+          : 'Keine Verbindung zum E-Mail-Dienst.',
       };
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!guestName.trim() || !email.trim()) {
+    const trimmedName = guestName.trim();
+    const trimmedEmail = email.trim();
+    if (!trimmedName || !trimmedEmail) {
       setStatusMessage({
         type: 'error',
-        text: 'Bitte gib deinen Namen und deine E-Mail-Adresse ein.',
+        text: 'Bitte gib deinen Vor- und Nachnamen sowie deine E-Mail-Adresse ein.',
+      });
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@beispiel.de).',
       });
       return;
     }
@@ -396,7 +436,7 @@ export function RsvpSection({
                 Rückmeldestatus wird geladen…
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-6">
+              <form onSubmit={handleSubmit} noValidate className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-zinc-200">
                   {user ? (
                     <>
@@ -452,30 +492,6 @@ export function RsvpSection({
                         </p>
                       )}
                     </div>
-                  </div>
-                )}
-
-                {statusMessage && (
-                  <div
-                    role="status"
-                    className={`border p-4 text-sm space-y-3 ${
-                      statusMessage.type === 'success'
-                        ? 'border-[#244033]/30 bg-emerald-50/40 text-[#1a3026]'
-                        : statusMessage.type === 'warning'
-                          ? 'border-amber-300 bg-amber-50 text-amber-950'
-                          : 'border-red-300 bg-red-50 text-red-900'
-                    }`}
-                  >
-                    <p>{statusMessage.text}</p>
-                    {statusMessage.mailtoHref && (
-                      <a
-                        href={statusMessage.mailtoHref}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors"
-                      >
-                        <Mail className="w-3.5 h-3.5" />
-                        <span>Per E-Mail-App senden</span>
-                      </a>
-                    )}
                   </div>
                 )}
 
@@ -673,6 +689,31 @@ export function RsvpSection({
                   />
                 </div>
 
+                {statusMessage && (
+                  <div
+                    ref={statusRef}
+                    role="status"
+                    className={`border p-4 text-sm space-y-3 ${
+                      statusMessage.type === 'success'
+                        ? 'border-[#244033]/30 bg-emerald-50/40 text-[#1a3026]'
+                        : statusMessage.type === 'warning'
+                          ? 'border-amber-300 bg-amber-50 text-amber-950'
+                          : 'border-red-300 bg-red-50 text-red-900'
+                    }`}
+                  >
+                    <p>{statusMessage.text}</p>
+                    {statusMessage.mailtoHref && (
+                      <a
+                        href={statusMessage.mailtoHref}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Per E-Mail-App senden</span>
+                      </a>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
                   <button
                     type="submit"
@@ -688,6 +729,11 @@ export function RsvpSection({
                           : 'Zusagen'}
                     </span>
                   </button>
+                  {saving && (
+                    <span className="text-xs text-zinc-500">
+                      E-Mails werden versendet, bitte kurz warten…
+                    </span>
+                  )}
 
                   {user && existingRsvp && (
                     <button

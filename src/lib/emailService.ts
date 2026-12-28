@@ -54,6 +54,9 @@ export async function sendWeddingFormEmail(
     };
   }
 
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+
   try {
     const response = await fetch(RSVP_APPS_SCRIPT_URL, {
       method: 'POST',
@@ -61,15 +64,29 @@ export async function sendWeddingFormEmail(
         'Content-Type': 'text/plain;charset=utf-8',
       },
       body: JSON.stringify(payload),
+      signal: controller.signal,
     });
 
-    const data = (await response.json().catch(() => ({}))) as {
+    const rawText = await response.text().catch(() => '');
+    let data: {
       ok?: boolean;
       type?: string;
       guestConfirmationSent?: boolean;
       guestError?: string;
       error?: string;
-    };
+    } = {};
+
+    if (rawText) {
+      try {
+        data = JSON.parse(rawText) as typeof data;
+      } catch {
+        return {
+          sent: false,
+          guestConfirmationSent: false,
+          errorText: `Unerwartete Antwort vom E-Mail-Dienst (HTTP ${response.status}). Bitte versuche es in einem Moment erneut oder prüfe „Ausführungen“ in Google Apps Script.`,
+        };
+      }
+    }
 
     if (response.ok && data.ok && data.type === payload.type) {
       return {
@@ -79,25 +96,38 @@ export async function sendWeddingFormEmail(
       };
     }
 
-    if (data.type !== payload.type) {
+    if (data.error) {
+      return {
+        sent: false,
+        guestConfirmationSent: false,
+        errorText: data.error,
+      };
+    }
+
+    if (response.ok && data.ok && data.type !== payload.type) {
       return {
         sent: false,
         guestConfirmationSent: false,
         errorText:
-          'Das Google-Script muss noch einmalig auf die neueste Version aktualisiert werden.',
+          'Das Google-Script hat als altes RSVP-Skript geantwortet und muss einmalig auf die neueste Version aktualisiert werden.',
       };
     }
 
     return {
       sent: false,
       guestConfirmationSent: false,
-      errorText: data.error || 'E-Mail konnte gerade nicht automatisch zugestellt werden.',
+      errorText: `E-Mail konnte gerade nicht automatisch zugestellt werden (HTTP ${response.status}).`,
     };
-  } catch {
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === 'AbortError';
     return {
       sent: false,
       guestConfirmationSent: false,
-      errorText: 'Keine Verbindung zum E-Mail-Dienst.',
+      errorText: isTimeout
+        ? 'Der E-Mail-Dienst hat zu lange gebraucht (Zeitüberschreitung). Bitte prüfe ggf. dein Postfach oder versuche es erneut.'
+        : 'Keine Verbindung zum E-Mail-Dienst.',
     };
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 }
