@@ -124,8 +124,12 @@ function WeddingAppContent() {
         setHasAccess(true);
       }
     };
-    mediaQuery.addEventListener('change', handleDisplayChange);
-    return () => mediaQuery.removeEventListener('change', handleDisplayChange);
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleDisplayChange);
+      return () => mediaQuery.removeEventListener('change', handleDisplayChange);
+    }
+    mediaQuery.addListener(handleDisplayChange);
+    return () => mediaQuery.removeListener(handleDisplayChange);
   }, []);
 
   useEffect(() => {
@@ -316,15 +320,17 @@ function WeddingAppContent() {
   }, [user, isAdmin]);
 
   useEffect(() => {
+    if (!hasAccess) return;
     const hash = window.location.hash.replace('#', '');
     if (!hash) return;
-    window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       const el = document.getElementById(hash);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth' });
       }
-    }, 120);
-  }, []);
+    }, 140);
+    return () => window.clearTimeout(timer);
+  }, [hasAccess]);
 
   useEffect(() => {
     if (!needsConfigMigration || !isAdmin || !user) return;

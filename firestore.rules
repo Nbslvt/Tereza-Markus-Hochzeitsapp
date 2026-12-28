@@ -12,6 +12,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isGuestSubmissionId(id) {
+      return id is string && id.size() >= 14 && id.size() <= 80 && id.matches('^guest-[a-zA-Z0-9_\\-]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -248,6 +252,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'userId',
         'guestName',
+        'email',
         'personCount',
         'preferredWindow',
         'notes',
@@ -256,8 +261,40 @@ service cloud.firestore {
       ]) &&
       isValidId(data.userId) &&
       data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 100 &&
+      (!('email' in data) || (data.email is string && data.email.size() >= 3 && data.email.size() <= 160)) &&
       data.personCount is int && data.personCount >= 1 && data.personCount <= 4 &&
       data.preferredWindow in ['10:00-11:00', '11:00-12:00', '12:00-13:00', 'flexibel'] &&
+      data.notes is string && data.notes.size() <= 240 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidLamaRegistration(data) {
+      return data.keys().hasAll([
+        'userId',
+        'guestName',
+        'adultCount',
+        'childCount',
+        'notes',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'guestName',
+        'email',
+        'adultCount',
+        'childCount',
+        'notes',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 100 &&
+      (!('email' in data) || (data.email is string && data.email.size() >= 3 && data.email.size() <= 160)) &&
+      data.adultCount is int && data.adultCount >= 0 && data.adultCount <= 4 &&
+      data.childCount is int && data.childCount >= 0 && data.childCount <= 4 &&
+      (data.adultCount + data.childCount) >= 1 &&
       data.notes is string && data.notes.size() <= 240 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp && data.updatedAt == request.time;
@@ -341,7 +378,7 @@ service cloud.firestore {
       }
     }
 
-    // Guest RSVPs (Strict PII Isolation: Owner or Admin only)
+    // Guest RSVPs (Strict PII Isolation: Read/Update/Delete Owner or Admin only; Create-only dropbox allowed for guests)
     match /rsvps/{rsvpId} {
       allow get: if isVerified() && isValidId(rsvpId) && (
         rsvpId == request.auth.uid ||
@@ -352,11 +389,13 @@ service cloud.firestore {
         existing().userId == request.auth.uid ||
         isAdmin()
       );
-      allow create: if isVerified() && isValidId(rsvpId) && rsvpId == request.auth.uid &&
+      allow create: if isValidId(rsvpId) &&
         isValidRsvp(incoming()) &&
-        incoming().userId == request.auth.uid &&
         incoming().createdAt == request.time &&
-        !('tableAssignment' in incoming());
+        !('tableAssignment' in incoming()) && (
+          (isVerified() && rsvpId == request.auth.uid && incoming().userId == request.auth.uid) ||
+          (isGuestSubmissionId(rsvpId) && incoming().userId == rsvpId)
+        );
       allow update: if isVerified() && isValidId(rsvpId) &&
         isValidRsvp(incoming()) &&
         incoming().userId == existing().userId &&
@@ -399,7 +438,7 @@ service cloud.firestore {
       );
     }
 
-    // Massage Pre-Registrations (Strict Privacy: Owner or Admin only)
+    // Massage Pre-Registrations (Strict Privacy: Read/Update/Delete Owner or Admin only; Create-only dropbox allowed for guests)
     match /massageRegistrations/{registrationId} {
       allow get: if isVerified() && isValidId(registrationId) && (
         registrationId == request.auth.uid ||
@@ -410,11 +449,12 @@ service cloud.firestore {
         existing().userId == request.auth.uid ||
         isAdmin()
       );
-      allow create: if isVerified() && isValidId(registrationId) &&
-        registrationId == request.auth.uid &&
+      allow create: if isValidId(registrationId) &&
         isValidMassageRegistration(incoming()) &&
-        incoming().userId == request.auth.uid &&
-        incoming().createdAt == request.time;
+        incoming().createdAt == request.time && (
+          (isVerified() && registrationId == request.auth.uid && incoming().userId == request.auth.uid) ||
+          (isGuestSubmissionId(registrationId) && incoming().userId == registrationId)
+        );
       allow update: if isVerified() && isValidId(registrationId) &&
         isValidMassageRegistration(incoming()) &&
         incoming().userId == existing().userId &&
@@ -422,6 +462,7 @@ service cloud.firestore {
         ((registrationId == request.auth.uid && existing().userId == request.auth.uid) || isAdmin()) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'guestName',
+          'email',
           'personCount',
           'preferredWindow',
           'notes',
@@ -433,7 +474,43 @@ service cloud.firestore {
       );
     }
 
-    // Song Wishes for the 20:00 Music & Party (Full list visible to Admin only; owner may read own)
+    // Lama Walk Registrations (Strict Privacy: Read/Update/Delete Owner or Admin only; Create-only dropbox allowed for guests)
+    match /lamaRegistrations/{registrationId} {
+      allow get: if isVerified() && isValidId(registrationId) && (
+        registrationId == request.auth.uid ||
+        existing().userId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerified() && (
+        existing().userId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(registrationId) &&
+        isValidLamaRegistration(incoming()) &&
+        incoming().createdAt == request.time && (
+          (isVerified() && registrationId == request.auth.uid && incoming().userId == request.auth.uid) ||
+          (isGuestSubmissionId(registrationId) && incoming().userId == registrationId)
+        );
+      allow update: if isVerified() && isValidId(registrationId) &&
+        isValidLamaRegistration(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        ((registrationId == request.auth.uid && existing().userId == request.auth.uid) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'guestName',
+          'email',
+          'adultCount',
+          'childCount',
+          'notes',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(registrationId) && (
+        isAdmin() ||
+        (isVerified() && registrationId == request.auth.uid && existing().userId == request.auth.uid)
+      );
+    }
+
+    // Song Wishes for the 20:00 Music & Party (Full list visible to Admin only; create-only dropbox allowed for guests)
     match /songWishes/{wishId} {
       allow get: if isVerified() && isValidId(wishId) && (
         isAdmin() ||
@@ -443,10 +520,12 @@ service cloud.firestore {
         isAdmin() ||
         existing().userId == request.auth.uid
       );
-      allow create: if isVerified() && isValidId(wishId) &&
+      allow create: if isValidId(wishId) &&
         isValidSongWish(incoming()) &&
-        incoming().userId == request.auth.uid &&
-        incoming().createdAt == request.time;
+        incoming().createdAt == request.time && (
+          (isVerified() && incoming().userId == request.auth.uid) ||
+          (isGuestSubmissionId(wishId) && incoming().userId == wishId)
+        );
       allow update: if isVerified() && isValidId(wishId) &&
         isValidSongWish(incoming()) &&
         incoming().userId == existing().userId &&
@@ -465,14 +544,16 @@ service cloud.firestore {
       );
     }
 
-    // Public Guestbook Wishes (No PII)
+    // Public Guestbook Wishes (No PII; create-only dropbox allowed for guests)
     match /guestbook/{entryId} {
       allow get: if isValidId(entryId) && existing().visibility == 'public';
       allow list: if existing().visibility == 'public' || isAdmin();
-      allow create: if isVerified() && isValidId(entryId) &&
+      allow create: if isValidId(entryId) &&
         isValidGuestbookEntry(incoming()) &&
-        incoming().userId == request.auth.uid &&
-        incoming().createdAt == request.time;
+        incoming().createdAt == request.time && (
+          (isVerified() && incoming().userId == request.auth.uid) ||
+          (isGuestSubmissionId(entryId) && incoming().userId == entryId)
+        );
       allow update: if isVerified() && isValidId(entryId) &&
         isValidGuestbookEntry(incoming()) &&
         incoming().userId == existing().userId &&

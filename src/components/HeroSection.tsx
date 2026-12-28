@@ -90,8 +90,8 @@ export function HeroSection({ config, onJumpTo }: HeroSectionProps) {
               <p className="text-base text-zinc-600 leading-relaxed max-w-[44ch] mb-8">
                 {config.coupleNames} laden euch herzlich zu einer unvergesslichen Sommerhochzeit
                 in die FlowFarm Mairhof nach Schluderns ein — mit Trauung bei der hofeigenen
-                Kapelle auf der Kapellenwiese und festlichem Dinner im Wintergarten mit
-                Ortlerblick.
+                Kapelle, Hochzeitsessen im Garten vor der Kirche und Sommernachtsparty im
+                Wintergarten mit Ortlerblick.
               </p>
             </div>
 

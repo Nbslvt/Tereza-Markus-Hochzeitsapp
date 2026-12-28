@@ -140,8 +140,21 @@ export interface MassageRegistration {
   id: string;
   userId: string;
   guestName: string;
+  email?: string;
   personCount: number;
   preferredWindow: MassageTimeWindow;
+  notes: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LamaRegistration {
+  id: string;
+  userId: string;
+  guestName: string;
+  email?: string;
+  adultCount: number;
+  childCount: number;
   notes: string;
   createdAt?: unknown;
   updatedAt?: unknown;

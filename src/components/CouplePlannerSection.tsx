@@ -1,15 +1,19 @@
 import type { User } from 'firebase/auth';
-import { Download, LogIn, Plus, Save, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Download, LogIn, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   adminUpdateTableAssignment,
   BOOTSTRAPPED_ADMIN_EMAIL,
+  deleteLamaRegistration,
   deleteScheduleItem,
   deleteSongWish,
   deleteUserMassageRegistration,
   deleteUserRsvp,
+  fetchAllLamaRegistrations,
   fetchAllMassageRegistrations,
   fetchAllRsvps,
+  fetchScheduleItems,
+  fetchSongWishes,
   MAIN_WEDDING_ID,
   saveScheduleItem,
   saveWeddingConfig,
@@ -17,6 +21,7 @@ import {
 import {
   type AttendanceStatus,
   FRIDAY_LABEL,
+  type LamaRegistration,
   type MassageRegistration,
   type RsvpRecord,
   SATURDAY_LABEL,
@@ -57,6 +62,7 @@ export function CouplePlannerSection({
   const [activeTab, setActiveTab] = useState<PlannerTab>('guests');
   const [rsvps, setRsvps] = useState<RsvpRecord[]>([]);
   const [massageList, setMassageList] = useState<MassageRegistration[]>([]);
+  const [lamaList, setLamaList] = useState<LamaRegistration[]>([]);
   const [loadingRsvps, setLoadingRsvps] = useState(false);
   const [rsvpError, setRsvpError] = useState<string | null>(null);
   const [filter, setFilter] = useState<RsvpFilter>('all');
@@ -82,41 +88,43 @@ export function CouplePlannerSection({
     setConfigDraft(config);
   }, [config]);
 
-  useEffect(() => {
+  const loadPlannerData = useCallback(async () => {
     if (!user || !isAdmin) {
       setRsvps([]);
       setMassageList([]);
+      setLamaList([]);
       return;
     }
 
-    let cancelled = false;
     setLoadingRsvps(true);
     setRsvpError(null);
 
-    Promise.all([fetchAllRsvps(), fetchAllMassageRegistrations()])
-      .then(([rows, massages]) => {
-        if (cancelled) return;
-        setRsvps(rows);
-        setMassageList(massages);
-        const drafts: Record<string, string> = {};
-        rows.forEach((row) => {
-          drafts[row.id] = row.tableAssignment || '';
-        });
-        setTableDrafts(drafts);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setRsvpError(err instanceof Error ? err.message : 'Daten konnten nicht geladen werden.');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingRsvps(false);
+    try {
+      const [rows, massages, lamas, freshSongs] = await Promise.all([
+        fetchAllRsvps(),
+        fetchAllMassageRegistrations(),
+        fetchAllLamaRegistrations(),
+        fetchSongWishes(),
+      ]);
+      setRsvps(rows);
+      setMassageList(massages);
+      setLamaList(lamas);
+      onSongWishesUpdated(freshSongs);
+      const drafts: Record<string, string> = {};
+      rows.forEach((row) => {
+        drafts[row.id] = row.tableAssignment || '';
       });
+      setTableDrafts(drafts);
+    } catch (err) {
+      setRsvpError(err instanceof Error ? err.message : 'Daten konnten nicht geladen werden.');
+    } finally {
+      setLoadingRsvps(false);
+    }
+  }, [user, isAdmin, onSongWishesUpdated]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [user, isAdmin]);
+  useEffect(() => {
+    void loadPlannerData();
+  }, [loadPlannerData]);
 
   const stats = useMemo(() => {
     let confirmedGuests = 0;
@@ -213,20 +221,30 @@ export function CouplePlannerSection({
       'Notiz',
     ];
     const escape = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
-    const rows = rsvps.map((r) => [
-      r.guestName,
-      r.email,
-      r.attendance === 'attending' ? 'Zugesagt' : 'Abgesagt',
-      r.guestCount,
-      r.adultCount ?? r.guestCount,
-      r.childCount ?? 0,
-      r.stayAug27 ? 'Ja' : 'Nein',
-      r.stayAug28 ? 'Ja' : 'Nein',
-      r.companionNames,
-      r.dietaryNotes,
-      r.tableAssignment || '',
-      r.notes,
-    ]);
+    const rows = rsvps.map((r) => {
+      const isAttending = r.attendance === 'attending';
+      const adults = isAttending ? (r.adultCount ?? r.guestCount) : 0;
+      const children = isAttending ? (r.childCount ?? 0) : 0;
+      const total = isAttending
+        ? r.adultCount !== undefined || r.childCount !== undefined
+          ? adults + children
+          : r.guestCount
+        : 0;
+      return [
+        r.guestName,
+        r.email,
+        isAttending ? 'Zugesagt' : 'Abgesagt',
+        total,
+        adults,
+        children,
+        isAttending && r.stayAug27 ? 'Ja' : 'Nein',
+        isAttending && r.stayAug28 ? 'Ja' : 'Nein',
+        r.companionNames,
+        r.dietaryNotes,
+        r.tableAssignment || '',
+        r.notes,
+      ];
+    });
     const csvContent = [headers.map(escape).join(';'), ...rows.map((r) => r.map(escape).join(';'))].join(
       '\n',
     );
@@ -263,6 +281,15 @@ export function CouplePlannerSection({
     }
   };
 
+  const ensureScheduleSeeded = async (uid: string, itemsToSeed: ScheduleItem[]) => {
+    const existingRemote = await fetchScheduleItems();
+    if (existingRemote.length === 0 && itemsToSeed.length > 0) {
+      for (const existingItem of itemsToSeed) {
+        await saveScheduleItem(existingItem, uid, configDraft);
+      }
+    }
+  };
+
   const handleAddScheduleItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
@@ -270,6 +297,11 @@ export function CouplePlannerSection({
     setConfigFeedback(null);
 
     try {
+      await ensureScheduleSeeded(user.uid, schedule);
+      const nextSortOrder = Math.min(
+        50,
+        Math.max(0, ...schedule.map((item) => item.sortOrder)) + 1,
+      );
       const newItem: ScheduleItem = {
         id: `item-${Date.now()}`,
         weddingId: MAIN_WEDDING_ID,
@@ -278,7 +310,7 @@ export function CouplePlannerSection({
         title: newTitle,
         location: newLocation,
         description: newDescription,
-        sortOrder: Math.min(50, schedule.length + 1),
+        sortOrder: nextSortOrder,
         visibility: 'public',
       };
       await saveScheduleItem(newItem, user.uid, configDraft);
@@ -302,10 +334,19 @@ export function CouplePlannerSection({
   };
 
   const handleRemoveScheduleItem = async (itemId: string) => {
+    if (!user) return;
     setConfigFeedback(null);
     try {
-      await deleteScheduleItem(itemId);
-      onScheduleUpdated(schedule.filter((item) => item.id !== itemId));
+      const remaining = schedule.filter((item) => item.id !== itemId);
+      const existingRemote = await fetchScheduleItems();
+      if (existingRemote.length === 0) {
+        for (const item of remaining) {
+          await saveScheduleItem(item, user.uid, configDraft);
+        }
+      } else {
+        await deleteScheduleItem(itemId);
+      }
+      onScheduleUpdated(remaining);
     } catch (err) {
       setConfigFeedback({
         type: 'error',
@@ -320,6 +361,15 @@ export function CouplePlannerSection({
       setMassageList((prev) => prev.filter((item) => item.id !== regId));
     } catch (err) {
       setRsvpError(err instanceof Error ? err.message : 'Massage-Eintrag konnte nicht gelöscht werden.');
+    }
+  };
+
+  const handleRemoveLama = async (regId: string) => {
+    try {
+      await deleteLamaRegistration(regId);
+      setLamaList((prev) => prev.filter((item) => item.id !== regId));
+    } catch (err) {
+      setRsvpError(err instanceof Error ? err.message : 'Lamaspaziergang-Eintrag konnte nicht gelöscht werden.');
     }
   };
 
@@ -383,6 +433,19 @@ export function CouplePlannerSection({
     [massageList],
   );
 
+  const lamaTotals = useMemo(
+    () =>
+      lamaList.reduce(
+        (acc, item) => ({
+          adults: acc.adults + item.adultCount,
+          children: acc.children + item.childCount,
+          total: acc.total + item.adultCount + item.childCount,
+        }),
+        { adults: 0, children: 0, total: 0 },
+      ),
+    [lamaList],
+  );
+
   return (
     <section className="py-14 lg:py-20 bg-[#FAFAF8] min-h-[75vh]">
       <div className="max-w-[1200px] mx-auto px-6">
@@ -397,6 +460,17 @@ export function CouplePlannerSection({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {user && isAdmin && (
+              <button
+                type="button"
+                disabled={loadingRsvps}
+                onClick={() => void loadPlannerData()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 border border-zinc-300 bg-white text-xs font-medium text-zinc-700 hover:text-zinc-900 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingRsvps ? 'animate-spin' : ''}`} />
+                <span>{loadingRsvps ? 'Lädt…' : 'Aktualisieren'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onBackToInvitation}
@@ -500,7 +574,8 @@ export function CouplePlannerSection({
                       : 'text-zinc-600 hover:text-zinc-900'
                   }`}
                 >
-                  Massage &amp; Musik ({totalMassagePersons} Pers. · {songWishes.length} Songs)
+                  Lama, Massage &amp; Musik ({lamaTotals.total} Lama · {totalMassagePersons} Massage ·{' '}
+                  {songWishes.length} Songs)
                 </button>
                 <button
                   type="button"
@@ -526,6 +601,12 @@ export function CouplePlannerSection({
                 </button>
               )}
             </div>
+
+            {rsvpError && (
+              <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 p-3">
+                {rsvpError}
+              </p>
+            )}
 
             {activeTab === 'guests' ? (
               <div className="bg-white border border-zinc-200 p-6 space-y-6">
@@ -561,12 +642,6 @@ export function CouplePlannerSection({
                     className="w-full sm:w-72 px-3.5 py-2 border border-zinc-300 bg-white text-xs text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
-
-                {rsvpError && (
-                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 p-3">
-                    {rsvpError}
-                  </p>
-                )}
 
                 {loadingRsvps ? (
                   <p className="py-10 text-center text-sm text-zinc-500">
@@ -685,61 +760,119 @@ export function CouplePlannerSection({
                 )}
               </div>
             ) : activeTab === 'activities' ? (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                {/* Massage Registrations */}
-                <div className="lg:col-span-6 bg-white border border-zinc-200 p-6 lg:p-8 space-y-5">
-                  <div className="flex items-baseline justify-between gap-4 border-b border-zinc-200 pb-4">
-                    <div>
-                      <h2 className="font-serif text-2xl font-medium text-zinc-900">
-                        Massage-Voranmeldungen
-                      </h2>
-                      <p className="text-xs text-zinc-500 mt-0.5">
-                        Samstag, 28.08. · 10:00 – 13:00 Uhr
-                      </p>
+              <div className="space-y-8">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                  {/* Lama Walk Registrations */}
+                  <div className="lg:col-span-6 bg-white border border-zinc-200 p-6 lg:p-8 space-y-5">
+                    <div className="flex items-baseline justify-between gap-4 border-b border-zinc-200 pb-4">
+                      <div>
+                        <h2 className="font-serif text-2xl font-medium text-zinc-900">
+                          Lamaspaziergang
+                        </h2>
+                        <p className="text-xs text-zinc-500 mt-0.5 tabular-nums">
+                          Samstag, 28.08. · 10:00 – 11:30 Uhr · {lamaTotals.adults} Erw. ·{' '}
+                          {lamaTotals.children} Ki.
+                        </p>
+                      </div>
+                      <span className="font-serif text-2xl font-medium text-[#244033] tabular-nums">
+                        {lamaTotals.total} {lamaTotals.total === 1 ? 'Person' : 'Personen'}
+                      </span>
                     </div>
-                    <span className="font-serif text-2xl font-medium text-[#244033] tabular-nums">
-                      {totalMassagePersons} {totalMassagePersons === 1 ? 'Person' : 'Personen'}
-                    </span>
+
+                    {lamaList.length === 0 ? (
+                      <p className="py-8 text-center text-sm text-zinc-500">
+                        Bisher noch keine Anmeldungen für den Lamaspaziergang eingegangen.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-zinc-200">
+                        {lamaList.map((reg) => (
+                          <div key={reg.id} className="py-3.5 flex items-start justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-medium text-zinc-900">
+                                {reg.guestName}{' '}
+                                <span className="text-xs font-normal text-zinc-500 tabular-nums">
+                                  ({reg.adultCount} Erw., {reg.childCount} Ki.)
+                                </span>
+                              </p>
+                              {reg.email && (
+                                <p className="text-xs text-zinc-500 mt-0.5">{reg.email}</p>
+                              )}
+                              {reg.notes && (
+                                <p className="text-xs text-zinc-500 italic mt-0.5">{reg.notes}</p>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void handleRemoveLama(reg.id)}
+                              aria-label="Lamaspaziergang-Anmeldung löschen"
+                              className="p-1 text-zinc-400 hover:text-red-700 shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
-                  {massageList.length === 0 ? (
-                    <p className="py-8 text-center text-sm text-zinc-500">
-                      Bisher noch keine Massage-Voranmeldungen eingegangen.
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-zinc-200">
-                      {massageList.map((reg) => (
-                        <div key={reg.id} className="py-3.5 flex items-start justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-medium text-zinc-900">
-                              {reg.guestName}{' '}
-                              <span className="text-xs font-normal text-zinc-500 tabular-nums">
-                                ({reg.personCount} {reg.personCount === 1 ? 'Person' : 'Personen'})
-                              </span>
-                            </p>
-                            <p className="text-xs text-[#244033] mt-0.5 tabular-nums">
-                              Zeitfenster: {reg.preferredWindow}
-                            </p>
-                            {reg.notes && (
-                              <p className="text-xs text-zinc-500 italic mt-0.5">{reg.notes}</p>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => void handleRemoveMassage(reg.id)}
-                            aria-label="Massage-Voranmeldung löschen"
-                            className="p-1 text-zinc-400 hover:text-red-700 shrink-0"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ))}
+                  {/* Massage Registrations */}
+                  <div className="lg:col-span-6 bg-white border border-zinc-200 p-6 lg:p-8 space-y-5">
+                    <div className="flex items-baseline justify-between gap-4 border-b border-zinc-200 pb-4">
+                      <div>
+                        <h2 className="font-serif text-2xl font-medium text-zinc-900">
+                          Massage-Voranmeldungen
+                        </h2>
+                        <p className="text-xs text-zinc-500 mt-0.5">
+                          Samstag, 28.08. · 10:00 – 13:00 Uhr · Bis 31. Juli 2027
+                        </p>
+                      </div>
+                      <span className="font-serif text-2xl font-medium text-[#244033] tabular-nums">
+                        {totalMassagePersons} {totalMassagePersons === 1 ? 'Person' : 'Personen'}
+                      </span>
                     </div>
-                  )}
+
+                    {massageList.length === 0 ? (
+                      <p className="py-8 text-center text-sm text-zinc-500">
+                        Bisher noch keine Massage-Voranmeldungen eingegangen.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-zinc-200">
+                        {massageList.map((reg) => (
+                          <div key={reg.id} className="py-3.5 flex items-start justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-medium text-zinc-900">
+                                {reg.guestName}{' '}
+                                <span className="text-xs font-normal text-zinc-500 tabular-nums">
+                                  ({reg.personCount} {reg.personCount === 1 ? 'Person' : 'Personen'})
+                                </span>
+                              </p>
+                              {reg.email && (
+                                <p className="text-xs text-zinc-500 mt-0.5">{reg.email}</p>
+                              )}
+                              <p className="text-xs text-[#244033] mt-0.5 tabular-nums">
+                                Zeitfenster: {reg.preferredWindow}
+                              </p>
+                              {reg.notes && (
+                                <p className="text-xs text-zinc-500 italic mt-0.5">{reg.notes}</p>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void handleRemoveMassage(reg.id)}
+                              aria-label="Massage-Voranmeldung löschen"
+                              className="p-1 text-zinc-400 hover:text-red-700 shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Song Wishes */}
-                <div className="lg:col-span-6 bg-white border border-zinc-200 p-6 lg:p-8 space-y-5">
+                <div className="bg-white border border-zinc-200 p-6 lg:p-8 space-y-5">
                   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 pb-4">
                     <div>
                       <h2 className="font-serif text-2xl font-medium text-zinc-900">
@@ -747,7 +880,7 @@ export function CouplePlannerSection({
                       </h2>
                       <p className="text-xs text-zinc-500 mt-0.5">
                         Nur für das Brautpaar sichtbar · {songWishes.length}{' '}
-                        {songWishes.length === 1 ? 'Lied' : 'Lieder'}
+                        {songWishes.length === 1 ? 'Lied' : 'Lieder'} · Bis 20. August 2027
                       </p>
                     </div>
                     {songWishes.length > 0 && (

@@ -28,6 +28,7 @@ import firebaseConfig from '../../firebase-applet-config.json';
 import {
   type FirestoreErrorInfo,
   type GuestbookEntry,
+  type LamaRegistration,
   type MassageRegistration,
   type MassageTimeWindow,
   OperationType,
@@ -381,12 +382,19 @@ export async function fetchUserRsvp(uid: string): Promise<RsvpRecord | null> {
   }
 }
 
+function createGuestSubmissionId(): string {
+  const rand = Math.random().toString(36).slice(2, 10);
+  return `guest-${Date.now()}-${rand}`;
+}
+
 export async function saveUserRsvp(
-  uid: string,
+  uid: string | null,
   input: Omit<RsvpRecord, 'id' | 'userId' | 'createdAt' | 'updatedAt' | 'tableAssignment'>,
   hasExisting: boolean,
 ): Promise<RsvpRecord> {
-  if (!VALID_ID_REGEX.test(uid)) {
+  const isGuest = !uid;
+  const docId = uid || createGuestSubmissionId();
+  if (!VALID_ID_REGEX.test(docId)) {
     throw new Error('Ungültige Benutzer-ID.');
   }
 
@@ -428,24 +436,42 @@ export async function saveUserRsvp(
     sanitizedFields.menuChoice = input.menuChoice;
   }
 
-  const path = `rsvps/${uid}`;
+  const path = `rsvps/${docId}`;
   try {
-    if (hasExisting) {
-      await updateDoc(doc(db, 'rsvps', uid), sanitizedFields);
+    if (!isGuest && hasExisting) {
+      await updateDoc(doc(db, 'rsvps', docId), sanitizedFields);
     } else {
-      await setDoc(doc(db, 'rsvps', uid), {
-        userId: uid,
+      await setDoc(doc(db, 'rsvps', docId), {
+        userId: docId,
         ...sanitizedFields,
         createdAt: serverTimestamp(),
       });
     }
-    const fresh = await getDoc(doc(db, 'rsvps', uid));
+    if (isGuest) {
+      return {
+        id: docId,
+        userId: docId,
+        guestName: sanitizedFields.guestName as string,
+        email: sanitizedFields.email as string,
+        attendance: input.attendance,
+        guestCount,
+        stayAug27: Boolean(input.stayAug27),
+        stayAug28: Boolean(input.stayAug28),
+        adultCount,
+        childCount,
+        companionNames: sanitizedFields.companionNames as string,
+        dietaryNotes: sanitizedFields.dietaryNotes as string,
+        songWish: sanitizedFields.songWish as string,
+        notes: sanitizedFields.notes as string,
+      };
+    }
+    const fresh = await getDoc(doc(db, 'rsvps', docId));
     return {
       ...(fresh.data() as Omit<RsvpRecord, 'id'>),
       id: fresh.id,
     };
   } catch (error) {
-    handleFirestoreError(error, hasExisting ? OperationType.UPDATE : OperationType.CREATE, path);
+    handleFirestoreError(error, !isGuest && hasExisting ? OperationType.UPDATE : OperationType.CREATE, path);
   }
 }
 
@@ -516,19 +542,24 @@ export async function fetchGuestbookEntries(): Promise<GuestbookEntry[]> {
 }
 
 export async function createGuestbookEntry(
-  uid: string,
+  uid: string | null,
   authorName: string,
   relation: string,
   message: string,
 ): Promise<GuestbookEntry> {
-  if (!VALID_ID_REGEX.test(uid)) {
+  const isGuest = !uid;
+  const entryId = isGuest
+    ? createGuestSubmissionId()
+    : `${uid.slice(0, 12)}-${Date.now()}`;
+  const ownerId = isGuest ? entryId : uid;
+  if (!VALID_ID_REGEX.test(ownerId)) {
     throw new Error('Ungültige Benutzer-ID.');
   }
-  const entryId = `${uid.slice(0, 12)}-${Date.now()}`;
+  const cleanRelation = relation.trim() || 'Hochzeitsgast';
   const payload = {
-    userId: uid,
+    userId: ownerId,
     authorName: assertValidLength(authorName, 1, VALIDATION_LIMITS.authorNameMax, 'Name'),
-    relation: assertValidLength(relation, 1, VALIDATION_LIMITS.relationMax, 'Bezug zum Brautpaar'),
+    relation: assertValidLength(cleanRelation, 1, VALIDATION_LIMITS.relationMax, 'Bezug zum Brautpaar'),
     message: assertValidLength(
       message,
       VALIDATION_LIMITS.guestbookMessageMin,
@@ -659,48 +690,66 @@ export async function fetchUserMassageRegistration(
 }
 
 export async function saveUserMassageRegistration(
-  uid: string,
+  uid: string | null,
   input: {
     guestName: string;
+    email?: string;
     personCount: number;
     preferredWindow: MassageTimeWindow;
     notes: string;
   },
   hasExisting: boolean,
 ): Promise<MassageRegistration> {
-  if (!VALID_ID_REGEX.test(uid)) {
+  const isGuest = !uid;
+  const docId = uid || createGuestSubmissionId();
+  if (!VALID_ID_REGEX.test(docId)) {
     throw new Error('Ungültige Benutzer-ID.');
   }
   const personCount = Math.max(
     VALIDATION_LIMITS.massagePersonMin,
     Math.min(VALIDATION_LIMITS.massagePersonMax, Math.round(input.personCount)),
   );
-  const sanitized = {
+  const cleanEmail = clampString(input.email || '', VALIDATION_LIMITS.emailMax);
+  const sanitized: Record<string, unknown> = {
     guestName: assertValidLength(input.guestName, 1, VALIDATION_LIMITS.guestNameMax, 'Name'),
     personCount,
     preferredWindow: input.preferredWindow,
     notes: clampString(input.notes, VALIDATION_LIMITS.massageNotesMax),
     updatedAt: serverTimestamp(),
   };
+  if (cleanEmail.length >= 3) {
+    sanitized.email = cleanEmail;
+  }
 
-  const path = `massageRegistrations/${uid}`;
+  const path = `massageRegistrations/${docId}`;
   try {
-    if (hasExisting) {
-      await updateDoc(doc(db, 'massageRegistrations', uid), sanitized);
+    if (!isGuest && hasExisting) {
+      await updateDoc(doc(db, 'massageRegistrations', docId), sanitized);
     } else {
-      await setDoc(doc(db, 'massageRegistrations', uid), {
-        userId: uid,
+      await setDoc(doc(db, 'massageRegistrations', docId), {
+        userId: docId,
         ...sanitized,
         createdAt: serverTimestamp(),
       });
     }
-    const fresh = await getDoc(doc(db, 'massageRegistrations', uid));
+    if (isGuest) {
+      return {
+        id: docId,
+        userId: docId,
+        guestName: sanitized.guestName as string,
+        email: cleanEmail.length >= 3 ? cleanEmail : undefined,
+        personCount,
+        preferredWindow: input.preferredWindow,
+        notes: sanitized.notes as string,
+      };
+    }
+    const fresh = await getDoc(doc(db, 'massageRegistrations', docId));
     return {
       ...(fresh.data() as Omit<MassageRegistration, 'id'>),
       id: fresh.id,
     };
   } catch (error) {
-    handleFirestoreError(error, hasExisting ? OperationType.UPDATE : OperationType.CREATE, path);
+    handleFirestoreError(error, !isGuest && hasExisting ? OperationType.UPDATE : OperationType.CREATE, path);
   }
 }
 
@@ -732,6 +781,106 @@ export async function fetchAllMassageRegistrations(): Promise<MassageRegistratio
   }
 }
 
+export async function saveLamaRegistration(
+  uid: string | null,
+  input: {
+    guestName: string;
+    email?: string;
+    adultCount: number;
+    childCount: number;
+    notes: string;
+  },
+): Promise<LamaRegistration> {
+  const isGuest = !uid;
+  const docId = uid || createGuestSubmissionId();
+  if (!VALID_ID_REGEX.test(docId)) {
+    throw new Error('Ungültige Benutzer-ID.');
+  }
+  const adultCount = Math.max(0, Math.min(VALIDATION_LIMITS.adultCountMax, Math.round(input.adultCount)));
+  const childCount = Math.max(0, Math.min(VALIDATION_LIMITS.childCountMax, Math.round(input.childCount)));
+  if (adultCount + childCount < 1) {
+    throw new Error('Bitte mindestens 1 Person angeben.');
+  }
+
+  const cleanEmail = clampString(input.email || '', VALIDATION_LIMITS.emailMax);
+  const sanitized: Record<string, unknown> = {
+    guestName: assertValidLength(input.guestName, 1, VALIDATION_LIMITS.guestNameMax, 'Name'),
+    adultCount,
+    childCount,
+    notes: clampString(input.notes, VALIDATION_LIMITS.massageNotesMax),
+    updatedAt: serverTimestamp(),
+  };
+  if (cleanEmail.length >= 3) {
+    sanitized.email = cleanEmail;
+  }
+
+  const path = `lamaRegistrations/${docId}`;
+  try {
+    if (!isGuest) {
+      const existingSnap = await getDoc(doc(db, 'lamaRegistrations', docId));
+      if (existingSnap.exists()) {
+        await updateDoc(doc(db, 'lamaRegistrations', docId), sanitized);
+      } else {
+        await setDoc(doc(db, 'lamaRegistrations', docId), {
+          userId: docId,
+          ...sanitized,
+          createdAt: serverTimestamp(),
+        });
+      }
+      const fresh = await getDoc(doc(db, 'lamaRegistrations', docId));
+      return {
+        ...(fresh.data() as Omit<LamaRegistration, 'id'>),
+        id: fresh.id,
+      };
+    }
+
+    await setDoc(doc(db, 'lamaRegistrations', docId), {
+      userId: docId,
+      ...sanitized,
+      createdAt: serverTimestamp(),
+    });
+    return {
+      id: docId,
+      userId: docId,
+      guestName: sanitized.guestName as string,
+      email: cleanEmail.length >= 3 ? cleanEmail : undefined,
+      adultCount,
+      childCount,
+      notes: sanitized.notes as string,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchAllLamaRegistrations(): Promise<LamaRegistration[]> {
+  const path = 'lamaRegistrations';
+  try {
+    const q = query(collection(db, 'lamaRegistrations'), limit(150));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => ({
+      ...(d.data() as Omit<LamaRegistration, 'id'>),
+      id: d.id,
+    }));
+    return items.sort((a, b) => {
+      const aSec = (a.updatedAt as Timestamp | undefined)?.seconds ?? 0;
+      const bSec = (b.updatedAt as Timestamp | undefined)?.seconds ?? 0;
+      return bSec - aSec;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function deleteLamaRegistration(regId: string): Promise<void> {
+  const path = `lamaRegistrations/${regId}`;
+  try {
+    await deleteDoc(doc(db, 'lamaRegistrations', regId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function fetchSongWishes(): Promise<SongWish[]> {
   const path = 'songWishes';
   try {
@@ -752,18 +901,22 @@ export async function fetchSongWishes(): Promise<SongWish[]> {
 }
 
 export async function createSongWish(
-  uid: string,
+  uid: string | null,
   guestName: string,
   artist: string,
   title: string,
   note: string,
 ): Promise<SongWish> {
-  if (!VALID_ID_REGEX.test(uid)) {
+  const isGuest = !uid;
+  const wishId = isGuest
+    ? createGuestSubmissionId()
+    : `${uid.slice(0, 10)}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const ownerId = isGuest ? wishId : uid;
+  if (!VALID_ID_REGEX.test(ownerId)) {
     throw new Error('Ungültige Benutzer-ID.');
   }
-  const wishId = `${uid.slice(0, 10)}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const payload = {
-    userId: uid,
+    userId: ownerId,
     guestName: assertValidLength(guestName, 1, VALIDATION_LIMITS.authorNameMax, 'Dein Name'),
     artist: assertValidLength(artist, 1, VALIDATION_LIMITS.songArtistMax, 'Interpret'),
     title: assertValidLength(title, 1, VALIDATION_LIMITS.songTitleMax, 'Songtitel'),
@@ -776,6 +929,17 @@ export async function createSongWish(
   const path = `songWishes/${wishId}`;
   try {
     await setDoc(doc(db, 'songWishes', wishId), payload);
+    if (isGuest) {
+      return {
+        id: wishId,
+        userId: ownerId,
+        guestName: payload.guestName,
+        artist: payload.artist,
+        title: payload.title,
+        note: payload.note,
+        visibility: 'public',
+      };
+    }
     const fresh = await getDoc(doc(db, 'songWishes', wishId));
     return {
       ...(fresh.data() as Omit<SongWish, 'id'>),

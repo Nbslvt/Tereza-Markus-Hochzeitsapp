@@ -52,13 +52,13 @@ export function GuestbookSection({
   } | null>(null);
 
   useEffect(() => {
-    if (user?.displayName && !authorName) {
-      setAuthorName(user.displayName);
+    if (user?.displayName) {
+      setAuthorName((prev) => prev || user.displayName || '');
     }
-    if (user?.email && !authorEmail) {
-      setAuthorEmail(user.email);
+    if (user?.email) {
+      setAuthorEmail((prev) => prev || user.email || '');
     }
-  }, [user, authorName, authorEmail]);
+  }, [user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,7 +69,15 @@ export function GuestbookSection({
     if (!trimmedName || !trimmedEmail || trimmedMessage.length < VALIDATION_LIMITS.guestbookMessageMin) {
       setFeedback({
         type: 'error',
-        text: 'Bitte gib Name, gültige E-Mail und deine Nachricht ein.',
+        text: 'Bitte gib deinen Namen, deine E-Mail-Adresse und eine Nachricht ein.',
+      });
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
+      setFeedback({
+        type: 'error',
+        text: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@beispiel.de).',
       });
       return;
     }
@@ -79,14 +87,17 @@ export function GuestbookSection({
 
     try {
       let savedInDb = false;
-      if (user) {
-        try {
-          const created = await createGuestbookEntry(user.uid, trimmedName, relation, trimmedMessage);
-          onEntriesChange([created, ...entries]);
-          savedInDb = true;
-        } catch (dbErr) {
-          console.error('Guestbook Firestore save failed (continuing with email):', dbErr);
-        }
+      try {
+        const created = await createGuestbookEntry(
+          user ? user.uid : null,
+          trimmedName,
+          relation,
+          trimmedMessage,
+        );
+        onEntriesChange([created, ...entries]);
+        savedInDb = true;
+      } catch (dbErr) {
+        console.error('Guestbook Firestore save failed (continuing with email):', dbErr);
       }
 
       const emailResult = await sendWeddingFormEmail({
@@ -98,7 +109,9 @@ export function GuestbookSection({
         message: trimmedMessage,
       });
 
-      setMessage('');
+      if (savedInDb || emailResult.sent) {
+        setMessage('');
+      }
 
       if (emailResult.sent) {
         setFeedback({
@@ -111,7 +124,7 @@ export function GuestbookSection({
         });
       } else {
         setFeedback({
-          type: 'warning',
+          type: savedInDb ? 'warning' : 'error',
           text: `${savedInDb ? 'Dein Eintrag wurde im Gästebuch veröffentlicht. ' : ''}${emailResult.errorText ?? 'E-Mail konnte gerade nicht gesendet werden.'}`,
         });
       }
@@ -156,18 +169,19 @@ export function GuestbookSection({
 
             <form
               onSubmit={handleSubmit}
+              noValidate
               className="border border-zinc-200 bg-[#FAFAF8] p-6 space-y-4"
             >
               {!user && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 text-xs text-zinc-500">
-                  <span>Ohne Anmeldung möglich</span>
+                  <span>Ohne Anmeldung möglich · Sofort sichtbar</span>
                   <button
                     type="button"
                     onClick={() => void onSignIn()}
                     className="inline-flex items-center gap-1 text-[#244033] underline underline-offset-4 hover:text-[#1a3026] whitespace-nowrap"
                   >
                     <LogIn className="w-3 h-3" />
-                    <span>Optional mit Google (sofort sichtbar)</span>
+                    <span>Optional mit Google anmelden</span>
                   </button>
                 </div>
               )}
@@ -269,14 +283,21 @@ export function GuestbookSection({
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{submitting ? 'Wird gesendet…' : 'Glückwunsch absenden'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{submitting ? 'Wird gesendet…' : 'Glückwunsch absenden'}</span>
+                </button>
+                {submitting && (
+                  <span className="text-xs text-zinc-500">
+                    E-Mails werden versendet, bitte kurz warten…
+                  </span>
+                )}
+              </div>
             </form>
           </div>
 

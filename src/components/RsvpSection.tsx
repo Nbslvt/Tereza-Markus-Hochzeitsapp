@@ -315,32 +315,32 @@ export function RsvpSection({
     try {
       let savedInDb = false;
       let dbError = '';
-      if (user) {
-        try {
-          const saved = await saveUserRsvp(
-            user.uid,
-            {
-              guestName,
-              email,
-              attendance,
-              guestCount: Math.max(1, adultCount + childCount),
-              stayAug27: attendance === 'attending' ? stayAug27 : false,
-              stayAug28: attendance === 'attending' ? stayAug28 : false,
-              adultCount: attendance === 'attending' ? adultCount : 0,
-              childCount: attendance === 'attending' ? childCount : 0,
-              companionNames,
-              dietaryNotes,
-              songWish: existingRsvp?.songWish ?? '',
-              notes,
-            },
-            Boolean(existingRsvp),
-          );
+      try {
+        const saved = await saveUserRsvp(
+          user ? user.uid : null,
+          {
+            guestName,
+            email,
+            attendance,
+            guestCount: Math.max(1, adultCount + childCount),
+            stayAug27: attendance === 'attending' ? stayAug27 : false,
+            stayAug28: attendance === 'attending' ? stayAug28 : false,
+            adultCount: attendance === 'attending' ? adultCount : 0,
+            childCount: attendance === 'attending' ? childCount : 0,
+            companionNames,
+            dietaryNotes,
+            songWish: existingRsvp?.songWish ?? '',
+            notes,
+          },
+          Boolean(user && existingRsvp),
+        );
+        if (user) {
           setExistingRsvp(saved);
-          savedInDb = true;
-        } catch (dbErr) {
-          dbError = dbErr instanceof Error ? dbErr.message : 'App-Speicherung fehlgeschlagen.';
-          console.error('RSVP Firestore save failed (continuing with email):', dbErr);
         }
+        savedInDb = true;
+      } catch (dbErr) {
+        dbError = dbErr instanceof Error ? dbErr.message : 'App-Speicherung fehlgeschlagen.';
+        console.error('RSVP Firestore save failed (continuing with email):', dbErr);
       }
 
       const emailResult = await sendNotificationEmail();
@@ -429,8 +429,9 @@ export function RsvpSection({
             <div className="border-t border-zinc-200 pt-6 space-y-3 text-sm text-zinc-700">
               <p className="text-xs text-zinc-500">Direkt &amp; unkompliziert</p>
               <p className="leading-relaxed">
-                Ihr könnt das Formular direkt ohne Anmeldung ausfüllen und absenden. Wenn ihr eure
-                Zusage zusätzlich dauerhaft in der App-Gästeliste speichern und später bearbeiten
+                Ihr könnt das Formular direkt ohne Anmeldung ausfüllen und absenden — eure
+                Rückmeldung wird automatisch per E-Mail geschickt und in unserer Gästeliste
+                gespeichert. Wenn ihr eure Zusage später selbst bearbeiten oder zurückziehen
                 möchtet, könnt ihr euch optional mit Google anmelden.
               </p>
             </div>
@@ -731,9 +732,13 @@ export function RsvpSection({
                     <span>
                       {saving
                         ? 'Wird gesendet…'
-                        : existingRsvp
-                          ? 'Zusage aktualisieren'
-                          : 'Zusagen'}
+                        : attendance === 'declined'
+                          ? existingRsvp
+                            ? 'Absage aktualisieren'
+                            : 'Rückmeldung absenden'
+                          : existingRsvp
+                            ? 'Zusage aktualisieren'
+                            : 'Zusagen'}
                     </span>
                   </button>
                   {saving && (

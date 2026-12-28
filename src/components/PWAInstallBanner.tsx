@@ -76,7 +76,7 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
           onClick={() => setShowGuide(false)}
         >
           <div
-            className="relative max-w-md w-full bg-white border border-zinc-200 p-7"
+            className="relative max-w-md w-full max-h-[90vh] overflow-y-auto bg-white border border-zinc-200 p-7"
             onClick={(e) => e.stopPropagation()}
           >
             <button

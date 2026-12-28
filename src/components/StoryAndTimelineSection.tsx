@@ -5,6 +5,7 @@ import { sendWeddingFormEmail } from '../lib/emailService';
 import {
   deleteUserMassageRegistration,
   RSVP_NOTIFICATION_EMAIL,
+  saveLamaRegistration,
   saveUserMassageRegistration,
 } from '../lib/firebase';
 import {
@@ -72,6 +73,9 @@ export function StoryAndTimelineSection({
   useEffect(() => {
     if (massageRegistration) {
       setGuestName(massageRegistration.guestName);
+      if (massageRegistration.email) {
+        setGuestEmail(massageRegistration.email);
+      }
       setPersonCount(massageRegistration.personCount);
       setPreferredWindow(massageRegistration.preferredWindow);
       setNotes(massageRegistration.notes);
@@ -127,27 +131,36 @@ export function StoryAndTimelineSection({
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
+      setMassageStatus({
+        type: 'error',
+        text: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@beispiel.de).',
+      });
+      return;
+    }
+
     setSavingMassage(true);
     setMassageStatus(null);
     try {
       let savedInDb = false;
-      if (user) {
-        try {
-          const saved = await saveUserMassageRegistration(
-            user.uid,
-            {
-              guestName: trimmedName,
-              personCount,
-              preferredWindow,
-              notes,
-            },
-            Boolean(massageRegistration),
-          );
+      try {
+        const saved = await saveUserMassageRegistration(
+          user ? user.uid : null,
+          {
+            guestName: trimmedName,
+            email: trimmedEmail,
+            personCount,
+            preferredWindow,
+            notes,
+          },
+          Boolean(user && massageRegistration),
+        );
+        if (user) {
           onMassageChange(saved);
-          savedInDb = true;
-        } catch (dbErr) {
-          console.error('Massage Firestore save failed (continuing with email):', dbErr);
         }
+        savedInDb = true;
+      } catch (dbErr) {
+        console.error('Massage Firestore save failed (continuing with email):', dbErr);
       }
 
       const emailResult = await sendWeddingFormEmail({
@@ -171,7 +184,7 @@ export function StoryAndTimelineSection({
         });
       } else {
         setMassageStatus({
-          type: 'warning',
+          type: savedInDb ? 'warning' : 'error',
           text: `${savedInDb ? 'In der App gespeichert. ' : ''}${emailResult.errorText ?? 'E-Mail konnte nicht gesendet werden.'}`,
         });
       }
@@ -196,6 +209,13 @@ export function StoryAndTimelineSection({
       });
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
+      setLamaStatus({
+        type: 'error',
+        text: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@beispiel.de).',
+      });
+      return;
+    }
     if (lamaAdults + lamaChildren < 1) {
       setLamaStatus({
         type: 'error',
@@ -207,6 +227,20 @@ export function StoryAndTimelineSection({
     setSavingLama(true);
     setLamaStatus(null);
     try {
+      let savedInDb = false;
+      try {
+        await saveLamaRegistration(user ? user.uid : null, {
+          guestName: trimmedName,
+          email: trimmedEmail,
+          adultCount: lamaAdults,
+          childCount: lamaChildren,
+          notes: lamaNotes.trim(),
+        });
+        savedInDb = true;
+      } catch (dbErr) {
+        console.error('Lama Firestore save failed (continuing with email):', dbErr);
+      }
+
       const emailResult = await sendWeddingFormEmail({
         type: 'lama',
         coupleNames: config.coupleNames,
@@ -221,7 +255,7 @@ export function StoryAndTimelineSection({
         setLamaStatus({
           type: emailResult.guestConfirmationSent ? 'success' : 'warning',
           text:
-            `Deine Anmeldung für den Lamaspaziergang wurde an ${RSVP_NOTIFICATION_EMAIL} gesendet. ` +
+            `Deine Anmeldung für den Lamaspaziergang wurde an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und in der Liste gespeichert' : ''}. ` +
             (emailResult.guestConfirmationSent
               ? `Eine Bestätigung ging an ${trimmedEmail}.`
               : `Bestätigungs-E-Mail an ${trimmedEmail} konnte nicht zugestellt werden${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
@@ -229,8 +263,8 @@ export function StoryAndTimelineSection({
         setLamaNotes('');
       } else {
         setLamaStatus({
-          type: 'warning',
-          text: emailResult.errorText ?? 'Anmeldung konnte gerade nicht per E-Mail gesendet werden.',
+          type: savedInDb ? 'warning' : 'error',
+          text: `${savedInDb ? 'In der App gespeichert. ' : ''}${emailResult.errorText ?? 'Anmeldung konnte gerade nicht per E-Mail gesendet werden.'}`,
         });
       }
     } catch (err) {
@@ -481,8 +515,8 @@ export function StoryAndTimelineSection({
                   />
                 </div>
                 <p className="mt-2.5 text-xs font-serif italic text-zinc-500">
-                  Fig. 4 — Der gläserne Wintergarten für Dinner und Partynacht mit Blick über den
-                  Vinschgau
+                  Fig. 4 — Der gläserne Wintergarten für unsere Partynacht (und als
+                  Schlechtwetter-Alternative) mit Blick über den Vinschgau
                 </p>
               </div>
             </div>
@@ -500,7 +534,7 @@ export function StoryAndTimelineSection({
           onClick={() => setMassageModalOpen(false)}
         >
           <div
-            className="relative max-w-lg w-full bg-white border border-zinc-200 p-7 sm:p-8"
+            className="relative max-w-lg w-full max-h-[90vh] overflow-y-auto bg-white border border-zinc-200 p-7 sm:p-8"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -527,7 +561,7 @@ export function StoryAndTimelineSection({
               Personen vormerken, und wir geben euch rechtzeitig Bescheid!
             </p>
 
-            <form onSubmit={handleMassageSubmit} className="space-y-4">
+            <form onSubmit={handleMassageSubmit} noValidate className="space-y-4">
               {!user && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 text-xs text-zinc-500">
                   <span>Ohne Anmeldung möglich · Bestätigung per E-Mail</span>
@@ -660,17 +694,24 @@ export function StoryAndTimelineSection({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <button
-                  type="submit"
-                  disabled={savingMassage}
-                  className="px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
-                >
-                  {savingMassage
-                    ? 'Wird gesendet…'
-                    : massageRegistration
-                      ? 'Voranmeldung aktualisieren'
-                      : 'Verbindlich vormerken'}
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="submit"
+                    disabled={savingMassage}
+                    className="px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
+                  >
+                    {savingMassage
+                      ? 'Wird gesendet…'
+                      : massageRegistration
+                        ? 'Voranmeldung aktualisieren'
+                        : 'Verbindlich vormerken'}
+                  </button>
+                  {savingMassage && (
+                    <span className="text-xs text-zinc-500">
+                      E-Mails werden versendet, bitte kurz warten…
+                    </span>
+                  )}
+                </div>
 
                 {user && massageRegistration && (
                   <button
@@ -699,7 +740,7 @@ export function StoryAndTimelineSection({
           onClick={() => setLamaModalOpen(false)}
         >
           <div
-            className="relative max-w-lg w-full bg-white border border-zinc-200 p-7 sm:p-8"
+            className="relative max-w-lg w-full max-h-[90vh] overflow-y-auto bg-white border border-zinc-200 p-7 sm:p-8"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -725,7 +766,7 @@ export function StoryAndTimelineSection({
               ihr bekommt sofort eine Bestätigung per E-Mail.
             </p>
 
-            <form onSubmit={handleLamaSubmit} className="space-y-4">
+            <form onSubmit={handleLamaSubmit} noValidate className="space-y-4">
               {lamaStatus && (
                 <div
                   role="status"
@@ -843,13 +884,20 @@ export function StoryAndTimelineSection({
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={savingLama}
-                className="px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
-              >
-                {savingLama ? 'Wird gesendet…' : 'Für Lamaspaziergang anmelden'}
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={savingLama}
+                  className="px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
+                >
+                  {savingLama ? 'Wird gesendet…' : 'Für Lamaspaziergang anmelden'}
+                </button>
+                {savingLama && (
+                  <span className="text-xs text-zinc-500">
+                    E-Mails werden versendet, bitte kurz warten…
+                  </span>
+                )}
+              </div>
             </form>
           </div>
         </div>

@@ -176,10 +176,10 @@ export function PhotoGallerySection({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (user?.displayName && !uploaderName) {
-      setUploaderName(user.displayName);
+    if (user?.displayName) {
+      setUploaderName((prev) => prev || user.displayName || '');
     }
-  }, [user, uploaderName]);
+  }, [user]);
 
   useEffect(() => {
     if (!lightboxItem) return;
@@ -291,6 +291,8 @@ export function PhotoGallerySection({
           >
             <button
               type="button"
+              role="tab"
+              aria-selected={filter === 'all'}
               onClick={() => setFilter('all')}
               className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 filter === 'all'
@@ -304,6 +306,8 @@ export function PhotoGallerySection({
               <button
                 key={cat}
                 type="button"
+                role="tab"
+                aria-selected={filter === cat}
                 onClick={() => setFilter(cat)}
                 className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   filter === cat
@@ -589,7 +593,7 @@ export function PhotoGallerySection({
           onClick={() => setLightboxItem(null)}
         >
           <div
-            className="relative max-w-4xl w-full bg-white border border-zinc-200 p-4 sm:p-6"
+            className="relative max-w-4xl w-full max-h-[90vh] overflow-y-auto bg-white border border-zinc-200 p-4 sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <button

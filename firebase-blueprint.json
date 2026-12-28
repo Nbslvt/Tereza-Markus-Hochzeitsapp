@@ -388,6 +388,11 @@
           "minLength": 1,
           "maxLength": 100
         },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
         "personCount": {
           "type": "integer"
         },
@@ -413,6 +418,58 @@
         "guestName",
         "personCount",
         "preferredWindow",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LamaRegistration": {
+      "title": "LamaRegistration",
+      "description": "Private registration for the Saturday morning Lama walk (10:00-11:30).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guestName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "adultCount": {
+          "type": "integer",
+          "description": "Number of participating adults (0-4)."
+        },
+        "childCount": {
+          "type": "integer",
+          "description": "Number of participating children (0-4)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "guestName",
+        "adultCount",
+        "childCount",
         "notes",
         "createdAt",
         "updatedAt"
@@ -484,11 +541,11 @@
     },
     "/rsvps/{rsvpId}": {
       "schema": { "$ref": "#/entities/Rsvp" },
-      "description": "Guest RSVP documents keyed by the authenticated guest's UID."
+      "description": "Private guest RSVP documents (readable only by owner or admin; create-only supported for non-logged-in guests)."
     },
     "/guestbook/{entryId}": {
       "schema": { "$ref": "#/entities/GuestbookEntry" },
-      "description": "Public guestbook messages written by verified signed-in guests."
+      "description": "Public guestbook messages written by guests."
     },
     "/photos/{photoId}": {
       "schema": { "$ref": "#/entities/WeddingPhoto" },
@@ -496,11 +553,15 @@
     },
     "/massageRegistrations/{registrationId}": {
       "schema": { "$ref": "#/entities/MassageRegistration" },
-      "description": "Guest massage pre-registrations keyed by authenticated user UID."
+      "description": "Private guest massage pre-registrations (readable only by owner or admin)."
+    },
+    "/lamaRegistrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/LamaRegistration" },
+      "description": "Private guest Lama walk registrations (readable only by owner or admin)."
     },
     "/songWishes/{wishId}": {
       "schema": { "$ref": "#/entities/SongWish" },
-      "description": "Public song wishes submitted by verified guests for the evening party."
+      "description": "Private song wishes for the evening party (readable only by owner or admin)."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },

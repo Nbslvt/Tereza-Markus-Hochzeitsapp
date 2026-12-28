@@ -37,13 +37,13 @@ export function SongWishesSection({
   const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
-    if (user?.displayName && !guestName) {
-      setGuestName(user.displayName);
+    if (user?.displayName) {
+      setGuestName((prev) => prev || user.displayName || '');
     }
-    if (user?.email && !guestEmail) {
-      setGuestEmail(user.email);
+    if (user?.email) {
+      setGuestEmail((prev) => prev || user.email || '');
     }
-  }, [user, guestName, guestEmail]);
+  }, [user]);
 
   const directSongLink =
     typeof window !== 'undefined'
@@ -76,27 +76,33 @@ export function SongWishesSection({
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
+      setFeedback({
+        type: 'error',
+        text: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@beispiel.de).',
+      });
+      return;
+    }
+
     setSubmitting(true);
     setFeedback(null);
 
     try {
       let savedInDb = false;
-      if (user) {
-        try {
-          const created = await createSongWish(
-            user.uid,
-            trimmedName,
-            trimmedArtist,
-            trimmedTitle,
-            trimmedNote,
-          );
-          if (isAdmin) {
-            onWishesChange([created, ...wishes]);
-          }
-          savedInDb = true;
-        } catch (dbErr) {
-          console.error('SongWish Firestore save failed (continuing with email):', dbErr);
+      try {
+        const created = await createSongWish(
+          user ? user.uid : null,
+          trimmedName,
+          trimmedArtist,
+          trimmedTitle,
+          trimmedNote,
+        );
+        if (isAdmin) {
+          onWishesChange([created, ...wishes]);
         }
+        savedInDb = true;
+      } catch (dbErr) {
+        console.error('SongWish Firestore save failed (continuing with email):', dbErr);
       }
 
       const emailResult = await sendWeddingFormEmail({
@@ -109,9 +115,11 @@ export function SongWishesSection({
         note: trimmedNote,
       });
 
-      setArtist('');
-      setTitle('');
-      setNote('');
+      if (savedInDb || emailResult.sent) {
+        setArtist('');
+        setTitle('');
+        setNote('');
+      }
 
       if (emailResult.sent) {
         setFeedback({
@@ -124,7 +132,7 @@ export function SongWishesSection({
         });
       } else {
         setFeedback({
-          type: 'warning',
+          type: savedInDb ? 'warning' : 'error',
           text: `${savedInDb ? `Dein Musikwunsch („${trimmedArtist} — ${trimmedTitle}“) wurde in der App gespeichert. ` : ''}${emailResult.errorText ?? 'E-Mail konnte nicht versendet werden.'}`,
         });
       }
@@ -201,7 +209,7 @@ export function SongWishesSection({
               <span>Die komplette Liste bleibt beim Brautpaar — bitte bis spätestens 20. August 2027 schicken. Du bekommst eine E-Mail-Bestätigung.</span>
             </p>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
               {!user && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 text-xs text-zinc-500">
                   <span>Ohne Anmeldung möglich · Bestätigung per E-Mail</span>
@@ -326,14 +334,21 @@ export function SongWishesSection({
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="inline-flex items-center gap-2 px-5 py-3 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{submitting ? 'Wird gesendet…' : 'Wunschlied abschicken'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 px-5 py-3 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{submitting ? 'Wird gesendet…' : 'Wunschlied abschicken'}</span>
+                </button>
+                {submitting && (
+                  <span className="text-xs text-zinc-500">
+                    E-Mails werden versendet, bitte kurz warten…
+                  </span>
+                )}
+              </div>
             </form>
           </div>
         </div>
