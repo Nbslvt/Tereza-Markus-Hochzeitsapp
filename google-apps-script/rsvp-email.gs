@@ -5,6 +5,7 @@
 // - Massage (type: "massage")
 // - Musikwunsch (type: "song_wish")
 // - Digitales Gästebuch (type: "guestbook")
+// - Hochzeitsfotos (type: "photo")
 //
 // Aktualisierung (gleiche /exec-URL behalten!):
 // 1. Auf https://script.google.com dein Projekt öffnen und den gesamten Code ersetzen.
@@ -29,11 +30,15 @@ function jsonResponse(payload) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-function sendPairAndGuestEmails(type, coupleNames, guestEmail, adminSubject, adminBody, guestSubject, guestBody) {
-  GmailApp.sendEmail(ADMIN_EMAIL, adminSubject, adminBody, {
+function sendPairAndGuestEmails(type, coupleNames, guestEmail, adminSubject, adminBody, guestSubject, guestBody, adminAttachments) {
+  const adminOptions = {
     name: coupleNames + ' (Hochzeits-App)',
     replyTo: guestEmail,
-  });
+  };
+  if (adminAttachments && adminAttachments.length > 0) {
+    adminOptions.attachments = adminAttachments;
+  }
+  GmailApp.sendEmail(ADMIN_EMAIL, adminSubject, adminBody, adminOptions);
 
   let guestConfirmationSent = false;
   let guestError = '';
@@ -185,6 +190,63 @@ function handleGuestbook(data) {
   );
 }
 
+function handlePhoto(data) {
+  const guestName = singleLine(data.guestName, 80);
+  const guestEmail = singleLine(data.email, 160);
+  const coupleNames = singleLine(data.coupleNames || 'Tereza & Markus', 80);
+  const allowedMime = {
+    'image/jpeg': true,
+    'image/png': true,
+    'image/webp': true,
+  };
+
+  if (!guestName || !EMAIL_REGEX.test(guestEmail)) {
+    return jsonResponse({ ok: false, type: 'photo', error: 'Bitte Name und gültige E-Mail angeben.' });
+  }
+
+  const rawAttachments = Array.isArray(data.attachments) ? data.attachments.slice(0, 6) : [];
+  const blobs = [];
+  for (let i = 0; i < rawAttachments.length; i++) {
+    const att = rawAttachments[i];
+    if (!att || typeof att.dataBase64 !== 'string' || !allowedMime[att.mimeType]) {
+      continue;
+    }
+    try {
+      const safeName = singleLine(att.name || ('foto-' + (i + 1) + '.jpg'), 80).replace(/[^\w.\-]/g, '_');
+      const decoded = Utilities.base64Decode(att.dataBase64);
+      blobs.push(Utilities.newBlob(decoded, att.mimeType, safeName));
+    } catch (decodeErr) {
+      // Skip malformed attachment safely
+    }
+  }
+
+  const fileCount = blobs.length || Math.max(1, Math.min(6, Math.round(Number(data.fileCount) || 1)));
+  const countLabel = fileCount === 1 ? '1 Foto' : fileCount + ' Fotos';
+
+  const summaryLines = [
+    'Von: ' + guestName,
+    'E-Mail: ' + guestEmail,
+    'Anzahl: ' + countLabel,
+  ];
+  if (blobs.length > 0) {
+    summaryLines.push('Die Fotos hängen dieser E-Mail direkt im Anhang an und sind zusätzlich in der geschützten Galerie gespeichert.');
+  } else {
+    summaryLines.push('Die Fotos wurden in der geschützten Hochzeitsgalerie gespeichert.');
+  }
+  const summary = summaryLines.join('\n');
+
+  return sendPairAndGuestEmails(
+    'photo',
+    coupleNames,
+    guestEmail,
+    'Neues Hochzeitsfoto von ' + guestName + ' (' + countLabel + ')',
+    'Es wurden neue Fotos für eure Hochzeitsgalerie hochgeladen:\n\n' + summary,
+    'Bestätigung deines Foto-Uploads – Hochzeit ' + coupleNames,
+    'Hallo ' + guestName + ',\n\nvielen herzlichen Dank! Deine ' + (fileCount === 1 ? 'Aufnahme wurde' : fileCount + ' Fotos wurden') + ' sicher für unsere Hochzeitsgalerie übermittelt.\n\nHerzliche Grüße\n' + coupleNames,
+    blobs
+  );
+}
+
 function doPost(e) {
   let requestType = 'rsvp';
   try {
@@ -198,6 +260,7 @@ function doPost(e) {
     if (data.type === 'massage') return handleMassage(data);
     if (data.type === 'song_wish') return handleSongWish(data);
     if (data.type === 'guestbook') return handleGuestbook(data);
+    if (data.type === 'photo') return handlePhoto(data);
 
     // Standard: Hochzeits-Zusage / RSVP (unverändert)
     const guestName = singleLine(data.guestName, 100);

@@ -617,13 +617,18 @@ export async function fetchWeddingPhotos(): Promise<WeddingPhoto[]> {
 }
 
 export async function createWeddingPhoto(
-  uid: string,
+  uid: string | null,
   uploaderName: string,
   caption: string,
   category: PhotoCategory,
   imageUrl: string,
 ): Promise<WeddingPhoto> {
-  if (!VALID_ID_REGEX.test(uid)) {
+  const isGuest = !uid;
+  const photoId = isGuest
+    ? createGuestSubmissionId()
+    : `${uid.slice(0, 10)}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const ownerId = isGuest ? photoId : uid;
+  if (!VALID_ID_REGEX.test(ownerId)) {
     throw new Error('Ungültige Benutzer-ID.');
   }
   const cleanUrl = clampString(imageUrl, VALIDATION_LIMITS.imageUrlMax);
@@ -631,9 +636,8 @@ export async function createWeddingPhoto(
     throw new Error('Ungültiger Bildpfad nach dem Upload.');
   }
 
-  const photoId = `${uid.slice(0, 10)}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const payload = {
-    userId: uid,
+    userId: ownerId,
     uploaderName: assertValidLength(uploaderName, 1, VALIDATION_LIMITS.uploaderNameMax, 'Name'),
     caption: clampString(caption, VALIDATION_LIMITS.photoCaptionMax),
     category,
@@ -646,6 +650,17 @@ export async function createWeddingPhoto(
   const path = `photos/${photoId}`;
   try {
     await setDoc(doc(db, 'photos', photoId), payload);
+    if (isGuest) {
+      return {
+        id: photoId,
+        userId: ownerId,
+        uploaderName: payload.uploaderName,
+        caption: payload.caption,
+        category,
+        imageUrl: cleanUrl,
+        visibility: 'public',
+      };
+    }
     const fresh = await getDoc(doc(db, 'photos', photoId));
     return {
       ...(fresh.data() as Omit<WeddingPhoto, 'id'>),

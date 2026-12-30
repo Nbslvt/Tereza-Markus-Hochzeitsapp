@@ -35,6 +35,18 @@ export type WeddingEmailRequest =
       email: string;
       relation: string;
       message: string;
+    }
+  | {
+      type: 'photo';
+      coupleNames: string;
+      guestName: string;
+      email: string;
+      fileCount: number;
+      attachments?: Array<{
+        name: string;
+        mimeType: string;
+        dataBase64: string;
+      }>;
     };
 
 export interface WeddingEmailResult {
@@ -55,7 +67,8 @@ export async function sendWeddingFormEmail(
   }
 
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+  const timeoutMs = payload.type === 'photo' ? 45000 : 25000;
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(RSVP_APPS_SCRIPT_URL, {

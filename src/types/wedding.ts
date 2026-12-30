@@ -60,7 +60,7 @@ export const UPLOAD_URL_REGEX =
 
 export type AttendanceStatus = 'attending' | 'declined';
 export type MenuChoice = 'classic' | 'vegetarian' | 'vegan';
-export type PhotoCategory = 'kapelle' | 'empfang' | 'dinner' | 'feier' | 'portrait';
+export type PhotoCategory = 'kapelle' | 'empfang' | 'dinner' | 'feier' | 'portrait' | 'archiv';
 export type MassageTimeWindow = '10:00-11:00' | '11:00-12:00' | '12:00-13:00' | 'flexibel';
 
 export interface WeddingConfig {

@@ -273,6 +273,24 @@ function WeddingAppContent() {
         if (!cancelled) setLoadingGuestbook(false);
       });
 
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authReady) return;
+    if (!user) {
+      setPhotos([]);
+      setPhotosError(null);
+      setLoadingPhotos(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingPhotos(true);
+    setPhotosError(null);
+
     fetchWeddingPhotos()
       .then((items) => {
         if (!cancelled) {
@@ -293,7 +311,7 @@ function WeddingAppContent() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [authReady, user]);
 
   useEffect(() => {
     if (!user || !isAdmin) {

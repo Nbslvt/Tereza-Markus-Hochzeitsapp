@@ -1,7 +1,12 @@
 import type { User } from 'firebase/auth';
-import { ImagePlus, LogIn, Trash2, Upload, X } from 'lucide-react';
+import { ImagePlus, Lock, LogIn, Send, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createWeddingPhoto, deleteWeddingPhoto } from '../lib/firebase';
+import { sendWeddingFormEmail } from '../lib/emailService';
+import {
+  createWeddingPhoto,
+  deleteWeddingPhoto,
+  RSVP_NOTIFICATION_EMAIL,
+} from '../lib/firebase';
 import {
   COUPLE_IMAGES,
   type PhotoCategory,
@@ -30,6 +35,7 @@ const CATEGORY_LABELS: Record<PhotoCategory, string> = {
   dinner: 'Dinner & Wintergarten',
   feier: 'Feier & Tanz',
   portrait: 'Brautpaar & Gäste',
+  archiv: 'Aus Archiv und Leben',
 };
 
 const CURATED_VENUE_PHOTOS: Array<{
@@ -91,6 +97,8 @@ const CURATED_VENUE_PHOTOS: Array<{
 ];
 
 const MAX_FIRESTORE_IMAGE_CHARS = 680_000;
+const MAX_UPLOAD_FILES = 6;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 async function prepareCompressedDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -146,6 +154,11 @@ async function prepareCompressedDataUrl(file: File): Promise<string> {
   });
 }
 
+function toAttachmentName(originalName: string, index: number): string {
+  const base = originalName.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+  return `${base || `hochzeitsfoto-${index + 1}`}.jpg`;
+}
+
 export function PhotoGallerySection({
   config,
   photos,
@@ -158,13 +171,12 @@ export function PhotoGallerySection({
 }: PhotoGallerySectionProps) {
   const [filter, setFilter] = useState<GalleryFilter>('all');
   const [uploaderName, setUploaderName] = useState(user?.displayName || '');
-  const [caption, setCaption] = useState('');
-  const [category, setCategory] = useState<PhotoCategory>('empfang');
+  const [uploaderEmail, setUploaderEmail] = useState(user?.email || '');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<{
-    type: 'success' | 'error';
+    type: 'success' | 'warning' | 'error';
     text: string;
   } | null>(null);
   const [lightboxItem, setLightboxItem] = useState<{
@@ -174,12 +186,22 @@ export function PhotoGallerySection({
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const statusRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (user?.displayName) {
       setUploaderName((prev) => prev || user.displayName || '');
     }
+    if (user?.email) {
+      setUploaderEmail((prev) => prev || user.email || '');
+    }
   }, [user]);
+
+  useEffect(() => {
+    if (uploadStatus && statusRef.current) {
+      statusRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [uploadStatus]);
 
   useEffect(() => {
     if (!lightboxItem) return;
@@ -194,7 +216,7 @@ export function PhotoGallerySection({
     if (!files || files.length === 0) return;
     const list = Array.from(files)
       .filter((f) => f.type.startsWith('image/'))
-      .slice(0, 6);
+      .slice(0, MAX_UPLOAD_FILES);
     if (list.length === 0) {
       setUploadStatus({
         type: 'error',
@@ -208,37 +230,115 @@ export function PhotoGallerySection({
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || selectedFiles.length === 0) return;
+    const trimmedName = uploaderName.trim();
+    const trimmedEmail = uploaderEmail.trim();
+
+    if (!trimmedName || !trimmedEmail) {
+      setUploadStatus({
+        type: 'error',
+        text: 'Bitte gib deinen Namen und deine E-Mail-Adresse ein.',
+      });
+      return;
+    }
+
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
+      setUploadStatus({
+        type: 'error',
+        text: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@beispiel.de).',
+      });
+      return;
+    }
+
+    if (selectedFiles.length === 0) {
+      setUploadStatus({
+        type: 'error',
+        text: 'Bitte wähle mindestens ein Foto als Anhang aus.',
+      });
+      return;
+    }
+
     setUploading(true);
     setUploadStatus(null);
 
     try {
-      const nameToUse = uploaderName.trim() || user.displayName || 'Hochzeitsgast';
       const createdList: WeddingPhoto[] = [];
+      const emailAttachments: Array<{ name: string; mimeType: string; dataBase64: string }> = [];
+      let dbError = '';
 
-      for (const file of selectedFiles) {
+      for (let i = 0; i < selectedFiles.length; i++) {
+        const file = selectedFiles[i];
         const imageDataUrl = await prepareCompressedDataUrl(file);
-        const photoDoc = await createWeddingPhoto(
-          user.uid,
-          nameToUse,
-          caption.trim(),
-          category,
-          imageDataUrl,
-        );
-        createdList.push(photoDoc);
+        const commaIdx = imageDataUrl.indexOf(',');
+        if (commaIdx !== -1) {
+          emailAttachments.push({
+            name: toAttachmentName(file.name, i),
+            mimeType: 'image/jpeg',
+            dataBase64: imageDataUrl.slice(commaIdx + 1),
+          });
+        }
+
+        try {
+          const photoDoc = await createWeddingPhoto(
+            user ? user.uid : null,
+            trimmedName,
+            '',
+            'empfang',
+            imageDataUrl,
+          );
+          createdList.push(photoDoc);
+        } catch (dbErr) {
+          dbError = dbErr instanceof Error ? dbErr.message : 'Galerie-Speicherung fehlgeschlagen.';
+          console.error('Photo Firestore save failed (continuing with email):', dbErr);
+        }
       }
 
-      onPhotosChange([...createdList.reverse(), ...photos]);
-      setSelectedFiles([]);
-      setCaption('');
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      setUploadStatus({
-        type: 'success',
-        text:
-          createdList.length === 1
-            ? 'Dein Foto wurde in die Hochzeitsgalerie hochgeladen.'
-            : `${createdList.length} Fotos wurden erfolgreich hochgeladen.`,
+      const savedInDb = createdList.length > 0;
+      if (user && savedInDb) {
+        onPhotosChange([...createdList.reverse(), ...photos]);
+      }
+
+      const emailResult = await sendWeddingFormEmail({
+        type: 'photo',
+        coupleNames: config.coupleNames,
+        guestName: trimmedName,
+        email: trimmedEmail,
+        fileCount: selectedFiles.length,
+        attachments: emailAttachments,
       });
+
+      if (savedInDb || emailResult.sent) {
+        setSelectedFiles([]);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      }
+
+      const countLabel =
+        selectedFiles.length === 1 ? 'Dein Foto wurde' : `Deine ${selectedFiles.length} Fotos wurden`;
+
+      if (emailResult.sent) {
+        const guestNote = emailResult.guestConfirmationSent
+          ? ` Eine Bestätigung wurde an ${trimmedEmail} gesendet.`
+          : ` Hinweis: Die Bestätigungs-E-Mail an ${trimmedEmail} konnte nicht zugestellt werden${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`;
+        setUploadStatus({
+          type: emailResult.guestConfirmationSent && !dbError ? 'success' : 'warning',
+          text:
+            `${countLabel} per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet` +
+            `${savedInDb ? ' und in der geschützten Hochzeitsgalerie gespeichert' : ''}.${guestNote}` +
+            (dbError ? ` (Hinweis: Galerie-Speicherung teilweise übersprungen.)` : ''),
+        });
+      } else if (savedInDb) {
+        setUploadStatus({
+          type: 'warning',
+          text: `${countLabel} sicher in der geschützten Hochzeitsgalerie gespeichert (sichtbar nach Anmeldung). ${emailResult.errorText ? `Hinweis zum E-Mail-Versand: ${emailResult.errorText}` : 'Die E-Mail-Benachrichtigung konnte gerade nicht zusätzlich gesendet werden.'}`,
+        });
+      } else {
+        setUploadStatus({
+          type: 'error',
+          text:
+            emailResult.errorText ||
+            dbError ||
+            'Das Foto konnte gerade nicht übermittelt werden. Bitte versuche es noch einmal.',
+        });
+      }
     } catch (err) {
       setUploadStatus({
         type: 'error',
@@ -284,221 +384,238 @@ export function PhotoGallerySection({
             </h2>
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Fotos nach Bereich filtern"
-            className="inline-flex flex-wrap items-center gap-1 p-1 bg-zinc-200/70"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === 'all'}
-              onClick={() => setFilter('all')}
-              className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                filter === 'all'
-                  ? 'bg-white text-zinc-900 shadow-xs'
-                  : 'text-zinc-600 hover:text-zinc-900'
-              }`}
+          {user && (
+            <div
+              role="tablist"
+              aria-label="Fotos nach Bereich filtern"
+              className="inline-flex flex-wrap items-center gap-1 p-1 bg-zinc-200/70"
             >
-              Alle
-            </button>
-            {(Object.keys(CATEGORY_LABELS) as PhotoCategory[]).map((cat) => (
               <button
-                key={cat}
                 type="button"
                 role="tab"
-                aria-selected={filter === cat}
-                onClick={() => setFilter(cat)}
+                aria-selected={filter === 'all'}
+                onClick={() => setFilter('all')}
                 className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  filter === cat
+                  filter === 'all'
                     ? 'bg-white text-zinc-900 shadow-xs'
                     : 'text-zinc-600 hover:text-zinc-900'
                 }`}
               >
-                {CATEGORY_LABELS[cat]}
+                Alle
               </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Upload Panel */}
-        <div className="bg-white border border-zinc-200 p-6 lg:p-8 mb-12">
-          {!user ? (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-              <div>
-                <h3 className="font-serif text-2xl font-medium text-zinc-900 mb-1">
-                  Teilt eure Schnappschüsse mit {config.coupleNames}
-                </h3>
-                <p className="text-sm text-zinc-600">
-                  Melde dich kurz mit Google an, um eigene Fotos von der Kapelle, dem Empfang oder
-                  der Feier direkt hochzuladen.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void onSignIn()}
-                className="inline-flex items-center gap-2 px-5 py-3 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors whitespace-nowrap shrink-0"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>Anmelden &amp; Fotos hochladen</span>
-              </button>
+              {(Object.keys(CATEGORY_LABELS) as PhotoCategory[]).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === cat}
+                  onClick={() => setFilter(cat)}
+                  className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    filter === cat
+                      ? 'bg-white text-zinc-900 shadow-xs'
+                      : 'text-zinc-600 hover:text-zinc-900'
+                  }`}
+                >
+                  {CATEGORY_LABELS[cat]}
+                </button>
+              ))}
             </div>
-          ) : (
-            <form onSubmit={handleUploadSubmit} className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200">
-                <div>
-                  <h3 className="font-serif text-2xl font-medium text-zinc-900">
-                    Fotos hochladen
-                  </h3>
-                  <p className="text-xs text-zinc-500 mt-0.5">
-                    Bis zu 6 Bilder gleichzeitig (JPG, PNG oder WebP) — automatische Optimierung für
-                    Mobilfotos.
-                  </p>
-                </div>
-                <span className="text-xs text-zinc-600">Hochladen als {user.email}</span>
-              </div>
-
-              {uploadStatus && (
-                <div
-                  role="status"
-                  className={`border p-3.5 text-xs ${
-                    uploadStatus.type === 'success'
-                      ? 'border-[#244033]/30 bg-emerald-50/40 text-[#1a3026]'
-                      : 'border-red-300 bg-red-50 text-red-900'
-                  }`}
-                >
-                  {uploadStatus.text}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Drag & Drop Dropzone */}
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDragging(true);
-                  }}
-                  onDragLeave={() => setIsDragging(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setIsDragging(false);
-                    handleFileSelection(e.dataTransfer.files);
-                  }}
-                  onClick={() => fileInputRef.current?.click()}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      fileInputRef.current?.click();
-                    }
-                  }}
-                  className={`lg:col-span-6 border border-dashed p-8 text-center cursor-pointer transition-colors ${
-                    isDragging
-                      ? 'border-[#244033] bg-emerald-50/30'
-                      : 'border-zinc-300 bg-[#FAFAF8] hover:border-zinc-400'
-                  }`}
-                >
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                    onChange={(e) => handleFileSelection(e.target.files)}
-                    className="sr-only"
-                  />
-                  <ImagePlus className="w-7 h-7 mx-auto mb-3 text-[#244033]" />
-                  <p className="text-sm font-medium text-zinc-900 mb-1">
-                    {selectedFiles.length > 0
-                      ? `${selectedFiles.length} ${
-                          selectedFiles.length === 1 ? 'Foto ausgewählt' : 'Fotos ausgewählt'
-                        }`
-                      : 'Fotos hierher ziehen oder auswählen'}
-                  </p>
-                  <p className="text-xs text-zinc-500">
-                    {selectedFiles.length > 0
-                      ? selectedFiles.map((f) => f.name).join(', ')
-                      : 'Klicken, um Bilder vom Smartphone oder Computer zu wählen'}
-                  </p>
-                </div>
-
-                {/* Metadata Inputs */}
-                <div className="lg:col-span-6 space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label
-                        htmlFor="photo-uploader"
-                        className="block text-xs font-medium text-zinc-700 mb-1"
-                      >
-                        Dein Name *
-                      </label>
-                      <input
-                        id="photo-uploader"
-                        type="text"
-                        required
-                        maxLength={VALIDATION_LIMITS.uploaderNameMax}
-                        value={uploaderName}
-                        onChange={(e) => setUploaderName(e.target.value)}
-                        placeholder="Vor- und Nachname"
-                        className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="photo-category"
-                        className="block text-xs font-medium text-zinc-700 mb-1"
-                      >
-                        Moment / Bereich
-                      </label>
-                      <select
-                        id="photo-category"
-                        value={category}
-                        onChange={(e) => setCategory(e.target.value as PhotoCategory)}
-                        className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
-                      >
-                        {(Object.keys(CATEGORY_LABELS) as PhotoCategory[]).map((cat) => (
-                          <option key={cat} value={cat}>
-                            {CATEGORY_LABELS[cat]}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="photo-caption"
-                      className="block text-xs font-medium text-zinc-700 mb-1"
-                    >
-                      Bildunterschrift (optional)
-                    </label>
-                    <input
-                      id="photo-caption"
-                      type="text"
-                      maxLength={VALIDATION_LIMITS.photoCaptionMax}
-                      value={caption}
-                      onChange={(e) => setCaption(e.target.value)}
-                      placeholder="z. B. Anstoß vor der Kapelle in Schluderns"
-                      className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={uploading || selectedFiles.length === 0}
-                    className="inline-flex items-center gap-2 px-6 py-3 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
-                  >
-                    <Upload className="w-4 h-4" />
-                    <span>{uploading ? 'Lädt hoch…' : 'In Galerie veröffentlichen'}</span>
-                  </button>
-                </div>
-              </div>
-            </form>
           )}
         </div>
 
-        {/* Gallery Grid */}
-        {loading ? (
+        {/* Simple Upload Form — Available without Login (like RSVP) */}
+        <div className="bg-white border border-zinc-200 p-6 lg:p-8 mb-12">
+          <form onSubmit={handleUploadSubmit} noValidate className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-zinc-200">
+              <div>
+                <h3 className="font-serif text-2xl font-medium text-zinc-900">
+                  Fotos mit {config.coupleNames} teilen
+                </h3>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Einfach Name, E-Mail-Adresse und bis zu {MAX_UPLOAD_FILES} Fotos anhängen — ohne
+                  Anmeldung.
+                </p>
+              </div>
+              {user ? (
+                <span className="text-xs text-zinc-600">Angemeldet als {user.email}</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void onSignIn()}
+                  className="inline-flex items-center gap-1.5 text-xs text-[#244033] hover:text-[#1a3026] underline underline-offset-4 whitespace-nowrap shrink-0"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Optional mit Google anmelden</span>
+                </button>
+              )}
+            </div>
+
+            {uploadStatus && (
+              <div
+                ref={statusRef}
+                role="status"
+                className={`border p-3.5 text-sm ${
+                  uploadStatus.type === 'success'
+                    ? 'border-[#244033]/30 bg-emerald-50/40 text-[#1a3026]'
+                    : uploadStatus.type === 'warning'
+                      ? 'border-amber-300 bg-amber-50 text-amber-950'
+                      : 'border-red-300 bg-red-50 text-red-900'
+                }`}
+              >
+                {uploadStatus.text}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label
+                  htmlFor="photo-uploader"
+                  className="block text-xs font-medium text-zinc-700 mb-1.5"
+                >
+                  Vor- und Nachname *
+                </label>
+                <input
+                  id="photo-uploader"
+                  type="text"
+                  required
+                  maxLength={VALIDATION_LIMITS.uploaderNameMax}
+                  value={uploaderName}
+                  onChange={(e) => setUploaderName(e.target.value)}
+                  placeholder="z. B. Clara & Maximilian Becker"
+                  className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="photo-email"
+                  className="block text-xs font-medium text-zinc-700 mb-1.5"
+                >
+                  E-Mail-Adresse *
+                </label>
+                <input
+                  id="photo-email"
+                  type="email"
+                  required
+                  maxLength={VALIDATION_LIMITS.emailMax}
+                  value={uploaderEmail}
+                  onChange={(e) => setUploaderEmail(e.target.value)}
+                  placeholder="name@beispiel.de"
+                  className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                Foto-Anhang (JPG, PNG oder WebP · max. {MAX_UPLOAD_FILES} Fotos) *
+              </label>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                  handleFileSelection(e.dataTransfer.files);
+                }}
+                onClick={() => fileInputRef.current?.click()}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
+                className={`border border-dashed p-6 sm:p-8 text-center cursor-pointer transition-colors ${
+                  isDragging
+                    ? 'border-[#244033] bg-emerald-50/30'
+                    : 'border-zinc-300 bg-[#FAFAF8] hover:border-zinc-400'
+                }`}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  onChange={(e) => handleFileSelection(e.target.files)}
+                  className="sr-only"
+                />
+                <ImagePlus className="w-6 h-6 mx-auto mb-2.5 text-[#244033]" />
+                <p className="text-sm font-medium text-zinc-900 mb-1">
+                  {selectedFiles.length > 0
+                    ? `${selectedFiles.length} ${
+                        selectedFiles.length === 1 ? 'Foto ausgewählt' : 'Fotos ausgewählt'
+                      }`
+                    : 'Fotos hierher ziehen oder auswählen'}
+                </p>
+                <p className="text-xs text-zinc-500 break-words">
+                  {selectedFiles.length > 0
+                    ? selectedFiles.map((f) => f.name).join(', ')
+                    : 'Klicken, um Bilder vom Smartphone oder Computer anzuhängen'}
+                </p>
+              </div>
+              {selectedFiles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedFiles([]);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  }}
+                  className="mt-2 text-xs text-zinc-500 hover:text-zinc-900 underline underline-offset-4"
+                >
+                  Auswahl entfernen
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 pt-1">
+              <button
+                type="submit"
+                disabled={uploading}
+                className="inline-flex items-center gap-2 px-6 py-3 bg-[#244033] text-white text-sm font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Send className="w-4 h-4" />
+                <span>{uploading ? 'Wird hochgeladen…' : 'Fotos absenden'}</span>
+              </button>
+              {uploading && (
+                <span className="text-xs text-zinc-500">
+                  Fotos werden hochgeladen &amp; versendet, bitte kurz warten…
+                </span>
+              )}
+            </div>
+          </form>
+        </div>
+
+        {/* Protected Gallery Grid — Viewing Requires Login */}
+        {!user ? (
+          <div className="bg-white border border-zinc-200 p-8 lg:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="space-y-2 max-w-2xl">
+              <div className="flex items-center gap-2 text-xs text-zinc-500 tracking-wide">
+                <Lock className="w-3.5 h-3.5 text-[#244033]" />
+                <span>Geschützte Ansicht</span>
+              </div>
+              <h3 className="font-serif text-2xl font-medium text-zinc-900">
+                Galerie ansehen nur nach Anmeldung
+              </h3>
+              <p className="text-sm text-zinc-600 leading-relaxed">
+                Eure eigenen Schnappschüsse könnt ihr oben ganz ohne Anmeldung abschicken. Zum
+                Ansehen aller Hochzeitsfotos meldet euch bitte kurz mit Google an.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void onSignIn()}
+              className="inline-flex items-center gap-2 px-5 py-3 border border-[#244033] bg-white text-[#244033] text-xs font-medium hover:bg-[#244033] hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>Anmelden &amp; Galerie ansehen</span>
+            </button>
+          </div>
+        ) : loading ? (
           <div className="py-12 text-center text-sm text-zinc-500">
             Hochzeitsfotos werden geladen…
           </div>
@@ -516,7 +633,7 @@ export function PhotoGallerySection({
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
             {visibleGuestPhotos.map((photo) => {
-              const canDelete = isAdmin || (user && photo.userId === user.uid);
+              const canDelete = isAdmin || photo.userId === user.uid;
               return (
                 <figure key={photo.id} className="group flex flex-col">
                   <div className="relative aspect-[4/3] overflow-hidden border border-zinc-200 bg-zinc-100">

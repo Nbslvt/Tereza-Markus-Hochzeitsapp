@@ -340,7 +340,7 @@
         },
         "category": {
           "type": "string",
-          "enum": ["kapelle", "empfang", "dinner", "feier", "portrait"]
+          "enum": ["kapelle", "empfang", "dinner", "feier", "portrait", "archiv"]
         },
         "imageUrl": {
           "type": "string",
@@ -549,7 +549,7 @@
     },
     "/photos/{photoId}": {
       "schema": { "$ref": "#/entities/WeddingPhoto" },
-      "description": "Public wedding photo gallery entries uploaded by verified guests and the couple."
+      "description": "Wedding photo gallery entries (create-only supported for non-logged-in guests; readable only by verified logged-in guests and admin)."
     },
     "/massageRegistrations/{registrationId}": {
       "schema": { "$ref": "#/entities/MassageRegistration" },

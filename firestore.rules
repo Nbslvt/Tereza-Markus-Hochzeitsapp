@@ -231,7 +231,7 @@ service cloud.firestore {
       isValidId(data.userId) &&
       data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 80 &&
       data.caption is string && data.caption.size() <= 180 &&
-      data.category in ['kapelle', 'empfang', 'dinner', 'feier', 'portrait'] &&
+      data.category in ['kapelle', 'empfang', 'dinner', 'feier', 'portrait', 'archiv'] &&
       data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 750000 &&
       data.imageUrl.matches('^(/uploads/photos/[a-zA-Z0-9_\\-]+\\.(jpg|png|webp)|data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$') &&
       data.visibility == 'public' &&
@@ -579,14 +579,22 @@ service cloud.firestore {
       );
     }
 
-    // Public Wedding Photo Gallery Metadata (No PII)
+    // Wedding Photo Gallery Metadata (No PII; viewable by verified logged-in guests and admin; create-only dropbox allowed for guests)
     match /photos/{photoId} {
-      allow get: if isValidId(photoId) && existing().visibility == 'public';
-      allow list: if existing().visibility == 'public' || isAdmin();
-      allow create: if isVerified() && isValidId(photoId) &&
+      allow get: if isVerified() && isValidId(photoId) && (
+        existing().visibility == 'public' ||
+        isAdmin()
+      );
+      allow list: if isVerified() && (
+        existing().visibility == 'public' ||
+        isAdmin()
+      );
+      allow create: if isValidId(photoId) &&
         isValidPhoto(incoming()) &&
-        incoming().userId == request.auth.uid &&
-        incoming().createdAt == request.time;
+        incoming().createdAt == request.time && (
+          (isVerified() && incoming().userId == request.auth.uid) ||
+          (isGuestSubmissionId(photoId) && incoming().userId == photoId)
+        );
       allow update: if isVerified() && isValidId(photoId) &&
         isValidPhoto(incoming()) &&
         incoming().userId == existing().userId &&
