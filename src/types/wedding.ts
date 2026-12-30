@@ -205,7 +205,7 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfig = {
   venueName: 'FlowFarm Mairhof',
   venueCity: 'Schluderns im Vinschgau',
   venueAddress: 'Gschneir 16, 39020 Schluderns (BZ), Südtirol',
-  dressCode: 'Festlich Sommerlich · Leichte Naturtöne & Alpine Eleganz',
+  dressCode: 'Festlich Sommerlich · Leichte Naturtöne',
   storyTitle: 'Von unseren ersten gemeinsamen Wegen bis in die FlowFarm Mairhof',
   storyText:
     'Viele gemeinsame Abenteuer, Wanderungen in den Bergen, am Meer, in den Wüsten Arabiens oder in der Stadt der Liebe und unzählige unvergessene Abende mit unseren Liebsten führen uns am 27. und 28. August 2027 nach Schluderns in die FlowFarm Mairhof. Hoch über dem Vinschgau, zwischen der historischen Stube, dem modernen Partyraum und der hofeigenen Kapelle auf der Kapellenwiese möchten wir mit euch gemeinsam Ja sagen und dieses Wochenende mit Blick auf den Ortler feiern.',

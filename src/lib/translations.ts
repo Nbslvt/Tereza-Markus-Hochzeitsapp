@@ -516,7 +516,7 @@ const DE_TRANSLATIONS: TranslationPack = {
     saturdayLabel: 'Samstag 28.08. · Vormittag & Fest',
     saturdaySub: 'Lamas & Massage · Trauung · ab 20:00 Musik',
     dressCodeLabel: 'Dresscode',
-    dressCodeValue: 'Festlich Sommerlich · Leichte Naturtöne & Alpine Eleganz',
+    dressCodeValue: 'Festlich Sommerlich · Leichte Naturtöne',
     venueCityValue: 'Schluderns im Vinschgau',
     hourSuffix: ' Uhr',
   },
@@ -632,9 +632,9 @@ const DE_TRANSLATIONS: TranslationPack = {
     ortlerblickMeta: 'Gschneir & Umgebung · Fußdistanz',
     ortlerblickDesc:
       'In unmittelbarer Nachbarschaft in Gschneir und Umgebung gibt es gemütliche Zimmer und Pensionen in angenehmer Fußdistanz zum Mairhof.',
-    palihofMeta: 'Schluderns · Fußdistanz',
+    palihofMeta: 'Gschneir · Fußdistanz',
     palihofDesc:
-      'Charmante Unterkunft in Fußdistanz zum Hochzeitsort — ideal für ein entspanntes Wochenende im Vinschgau.',
+      'Charmante Unterkunft in Gschneir in Fußdistanz zum Hochzeitsort — mit eigenem Buschenschank und warmer Küche, ideal für ein entspanntes Wochenende im Vinschgau.',
     registryTitle: 'Geschenke & Flitterwochen',
     registryText:
       'Eure Anwesenheit auf dem Mairhof in Schluderns ist für Tereza & Markus das schönste Geschenk. Wer uns darüber hinaus eine Freude bereiten möchte, unterstützt unsere geplante Hochzeitsreise.',
@@ -1052,7 +1052,7 @@ const CS_TRANSLATIONS: TranslationPack = {
     saturdayLabel: 'Sobota 28. 8. · Dopoledne a oslava',
     saturdaySub: 'Lamy a masáže · Obřad · od 20:00 hudba',
     dressCodeLabel: 'Dress code',
-    dressCodeValue: 'Slavnostně letní · Přírodní tóny a alpská elegance',
+    dressCodeValue: 'Slavnostně letní · Přírodní tóny',
     venueCityValue: 'Sluderno (Schluderns) v údolí Vinschgau',
     hourSuffix: '',
   },
@@ -1168,9 +1168,9 @@ const CS_TRANSLATIONS: TranslationPack = {
     ortlerblickMeta: 'Gschneir a okolí · Pěší vzdálenost',
     ortlerblickDesc:
       'V bezprostředním sousedství v Gschneiru a okolí jsou útulné pokoje a penziony v příjemné pěší vzdálenosti od Mairhofu.',
-    palihofMeta: 'Sluderno · Pěší vzdálenost',
+    palihofMeta: 'Gschneir · Pěší vzdálenost',
     palihofDesc:
-      'Příjemné ubytování v pěší vzdálenosti od místa svatby — ideální pro klidný víkend v údolí Vinschgau.',
+      'Příjemné ubytování v osadě Gschneir v pěší vzdálenosti od místa svatby — s vlastním selským šenkem (Buschenschank) a teplou kuchyní, ideální pro klidný víkend v údolí Vinschgau.',
     registryTitle: 'Dary a svatební cesta',
     registryText:
       'Vaše přítomnost na Mairhofu ve Sludernu je pro Terezu a Markuse tím nejkrásnějším darem. Kdo nám chce navíc udělat radost, může podpořit naši plánovanou svatební cestu.',
@@ -1585,7 +1585,7 @@ const IT_TRANSLATIONS: TranslationPack = {
     saturdayLabel: 'Sabato 28.08 · Mattina e festa',
     saturdaySub: 'Lama e massaggi · Cerimonia · musica dalle 20:00',
     dressCodeLabel: 'Dress code',
-    dressCodeValue: 'Estivo elegante · Tonalità naturali e stile alpino',
+    dressCodeValue: 'Estivo elegante · Tonalità naturali',
     venueCityValue: 'Sluderno in Val Venosta',
     hourSuffix: '',
   },
@@ -1701,9 +1701,9 @@ const IT_TRANSLATIONS: TranslationPack = {
     ortlerblickMeta: 'Gschneir e dintorni · A piedi',
     ortlerblickDesc:
       'Nelle immediate vicinanze a Gschneir e dintorni ci sono camere accoglienti e pensioni raggiungibili a piedi dal Mairhof.',
-    palihofMeta: 'Sluderno · A piedi',
+    palihofMeta: 'Gschneir · A piedi',
     palihofDesc:
-      'Alloggio incantevole a pochi passi dalla location del matrimonio — ideale per un weekend rilassante in Val Venosta.',
+      'Alloggio accogliente a Gschneir a pochi passi dalla location del matrimonio — con proprio Buschenschank e cucina calda, ideale per un weekend rilassante in Val Venosta.',
     registryTitle: 'Regali e viaggio di nozze',
     registryText:
       'La vostra presenza al Mairhof di Sluderno è per Tereza e Markus il regalo più bello. Chi desidera farci un pensiero in più può contribuire al nostro futuro viaggio di nozze.',
@@ -2117,7 +2117,7 @@ const EN_TRANSLATIONS: TranslationPack = {
     saturdayLabel: 'Saturday 28 Aug · Morning & celebration',
     saturdaySub: 'Llamas & massage · Ceremony · music from 20:00',
     dressCodeLabel: 'Dress code',
-    dressCodeValue: 'Festive Summer · Light Natural Tones & Alpine Elegance',
+    dressCodeValue: 'Festive Summer · Light Natural Tones',
     venueCityValue: 'Schluderns in Vinschgau, South Tyrol',
     hourSuffix: '',
   },
@@ -2233,9 +2233,9 @@ const EN_TRANSLATIONS: TranslationPack = {
     ortlerblickMeta: 'Gschneir & area · Walking distance',
     ortlerblickDesc:
       'Right nearby in Gschneir and surroundings, cozy rooms and guesthouses are within easy walking distance of the Mairhof.',
-    palihofMeta: 'Schluderns · Walking distance',
+    palihofMeta: 'Gschneir · Walking distance',
     palihofDesc:
-      'Charming accommodation within walking distance of the wedding venue — ideal for a relaxed weekend in Vinschgau.',
+      'Charming accommodation in Gschneir within walking distance of the wedding venue — featuring its own Buschenschank tavern with warm kitchen, ideal for a relaxed weekend in Vinschgau.',
     registryTitle: 'Gifts & Honeymoon',
     registryText:
       'Your presence at the Mairhof in Schluderns is the greatest gift for Tereza & Markus. If you would still like to give something extra, we are grateful for support toward our honeymoon.',

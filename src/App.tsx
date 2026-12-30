@@ -72,7 +72,10 @@ function sanitizeRemoteConfig(remote: WeddingConfig): {
       venueName: pick(remote.venueName, DEFAULT_WEDDING_CONFIG.venueName),
       venueCity: pick(remote.venueCity, DEFAULT_WEDDING_CONFIG.venueCity),
       venueAddress: pick(remote.venueAddress, DEFAULT_WEDDING_CONFIG.venueAddress),
-      dressCode: pick(remote.dressCode, DEFAULT_WEDDING_CONFIG.dressCode),
+      dressCode: pick(remote.dressCode, DEFAULT_WEDDING_CONFIG.dressCode).replace(
+        /\s*(?:&|und|·)\s*Alpine Eleganz/gi,
+        '',
+      ),
       storyTitle: pick(remote.storyTitle, DEFAULT_WEDDING_CONFIG.storyTitle).replace(
         /wintergarten/gi,
         'Partyraum',
