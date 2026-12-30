@@ -268,6 +268,11 @@ export interface TranslationPack {
     emailNotSentFallback: string;
     uploadFailedFallback: string;
     deleteFailedFallback: string;
+    downloadAllCta: string;
+    downloadingAllCta: string;
+    downloadAllEmpty: string;
+    downloadAllSuccess: string;
+    downloadAllPartial: string;
     curatedCaptions: Record<string, string>;
   };
   songs: {
@@ -696,6 +701,12 @@ const DE_TRANSLATIONS: TranslationPack = {
     emailNotSentFallback: 'Die E-Mail-Benachrichtigung konnte gerade nicht zusätzlich gesendet werden.',
     uploadFailedFallback: 'Upload fehlgeschlagen.',
     deleteFailedFallback: 'Foto konnte nicht gelöscht werden.',
+    downloadAllCta: 'Alle Fotos herunterladen',
+    downloadingAllCta: 'ZIP wird erstellt…',
+    downloadAllEmpty: 'Noch keine Gäste-Fotos zum Herunterladen vorhanden.',
+    downloadAllSuccess: '{count} Fotos als ZIP heruntergeladen.',
+    downloadAllPartial:
+      '{downloaded} von {total} Fotos heruntergeladen ({failed} konnten nicht geladen werden).',
     curatedCaptions: {
       'mairhof-garten-ortler': 'Blick aus dem Garten der FlowFarm Mairhof über Schluderns auf den Ortler',
       'mairhof-panorama': 'FlowFarm Mairhof in Gschneir — Hofansicht mit historischem Holzbau & Partyraum',
@@ -1226,6 +1237,12 @@ const CS_TRANSLATIONS: TranslationPack = {
     emailNotSentFallback: 'E-mailové upozornění se nepodařilo dodatečně odeslat.',
     uploadFailedFallback: 'Nahrávání selhalo.',
     deleteFailedFallback: 'Fotku se nepodařilo smazat.',
+    downloadAllCta: 'Stáhnout všechny fotky',
+    downloadingAllCta: 'Vytváří se ZIP…',
+    downloadAllEmpty: 'Zatím zde nejsou žádné fotky hostů ke stažení.',
+    downloadAllSuccess: '{count} fotek staženo jako ZIP.',
+    downloadAllPartial:
+      'Staženo {downloaded} z {total} fotek ({failed} se nepodařilo načíst).',
     curatedCaptions: {
       'mairhof-garten-ortler': 'Výhled ze zahrady FlowFarm Mairhof přes Sluderno na Ortler',
       'mairhof-panorama': 'FlowFarm Mairhof v Gschneiru — pohled na statek s historickou dřevěnou stavbou a party místností',
@@ -1753,6 +1770,11 @@ const IT_TRANSLATIONS: TranslationPack = {
     emailNotSentFallback: 'Impossibile inviare anche la notifica via e-mail al momento.',
     uploadFailedFallback: 'Caricamento non riuscito.',
     deleteFailedFallback: 'Impossibile eliminare la foto.',
+    downloadAllCta: 'Scarica tutte le foto',
+    downloadingAllCta: 'Creazione ZIP…',
+    downloadAllEmpty: 'Non ci sono ancora foto degli ospiti da scaricare.',
+    downloadAllSuccess: '{count} foto scaricate come ZIP.',
+    downloadAllPartial: '{downloaded} su {total} foto scaricate ({failed} non disponibili).',
     curatedCaptions: {
       'mairhof-garten-ortler': 'Vista dal giardino della FlowFarm Mairhof su Sluderno e sull’Ortles',
       'mairhof-panorama': 'FlowFarm Mairhof a Gschneir — vista del maso con edificio storico e sala feste',
@@ -2280,6 +2302,12 @@ const EN_TRANSLATIONS: TranslationPack = {
     emailNotSentFallback: 'Email notification could not be sent additionally right now.',
     uploadFailedFallback: 'Upload failed.',
     deleteFailedFallback: 'Could not delete photo.',
+    downloadAllCta: 'Download all photos',
+    downloadingAllCta: 'Creating ZIP…',
+    downloadAllEmpty: 'No guest photos available to download yet.',
+    downloadAllSuccess: '{count} photos downloaded as ZIP.',
+    downloadAllPartial:
+      'Downloaded {downloaded} of {total} photos ({failed} could not be loaded).',
     curatedCaptions: {
       'mairhof-garten-ortler': 'View from the garden of FlowFarm Mairhof across Schluderns to the Ortler',
       'mairhof-panorama': 'FlowFarm Mairhof in Gschneir — farm view with historic timber building & party room',

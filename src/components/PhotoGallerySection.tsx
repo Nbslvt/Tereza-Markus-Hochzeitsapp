@@ -1,5 +1,5 @@
 import type { User } from 'firebase/auth';
-import { ImagePlus, Lock, LogIn, Send, Trash2, X } from 'lucide-react';
+import { Download, ImagePlus, Lock, LogIn, Send, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { sendWeddingFormEmail } from '../lib/emailService';
 import {
@@ -8,6 +8,7 @@ import {
   RSVP_NOTIFICATION_EMAIL,
 } from '../lib/firebase';
 import { useLanguage } from '../lib/i18n';
+import { downloadAllWeddingPhotosZip } from '../lib/photoDownload';
 import {
   COUPLE_IMAGES,
   type PhotoCategory,
@@ -187,6 +188,14 @@ export function PhotoGallerySection({
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [downloadingAll, setDownloadingAll] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<{ done: number; total: number } | null>(
+    null,
+  );
+  const [downloadFeedback, setDownloadFeedback] = useState<{
+    type: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
   const [uploadStatus, setUploadStatus] = useState<{
     type: 'success' | 'warning' | 'error';
     text: string;
@@ -388,6 +397,51 @@ export function PhotoGallerySection({
     return photos.filter((item) => item.category === filter);
   }, [photos, filter]);
 
+  const handleDownloadAllPhotos = async () => {
+    if (photos.length === 0) {
+      setDownloadFeedback({ type: 'warning', text: copy.gallery.downloadAllEmpty });
+      return;
+    }
+    setDownloadingAll(true);
+    setDownloadProgress({ done: 0, total: photos.length });
+    setDownloadFeedback(null);
+    try {
+      const result = await downloadAllWeddingPhotosZip(photos, (done, total) => {
+        setDownloadProgress({ done, total });
+      });
+      if (result.downloaded === 0) {
+        setDownloadFeedback({
+          type: 'error',
+          text: copy.gallery.downloadAllPartial
+            .replace('{downloaded}', '0')
+            .replace('{total}', String(photos.length))
+            .replace('{failed}', String(result.failed)),
+        });
+      } else if (result.failed > 0) {
+        setDownloadFeedback({
+          type: 'warning',
+          text: copy.gallery.downloadAllPartial
+            .replace('{downloaded}', String(result.downloaded))
+            .replace('{total}', String(photos.length))
+            .replace('{failed}', String(result.failed)),
+        });
+      } else {
+        setDownloadFeedback({
+          type: 'success',
+          text: copy.gallery.downloadAllSuccess.replace('{count}', String(result.downloaded)),
+        });
+      }
+    } catch (err) {
+      setDownloadFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : copy.gallery.downloadAllEmpty,
+      });
+    } finally {
+      setDownloadingAll(false);
+      setDownloadProgress(null);
+    }
+  };
+
   return (
     <section id="fotos" className="py-16 lg:py-24 border-b border-zinc-200 bg-[#FAFAF8]">
       <div className="max-w-[1200px] mx-auto px-6">
@@ -400,40 +454,73 @@ export function PhotoGallerySection({
           </div>
 
           {user && isAdmin && (
-            <div
-              role="tablist"
-              aria-label={copy.gallery.filterAria}
-              className="inline-flex flex-wrap items-center gap-1 p-1 bg-zinc-200/70"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filter === 'all'}
-                onClick={() => setFilter('all')}
-                className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  filter === 'all'
-                    ? 'bg-white text-zinc-900 shadow-xs'
-                    : 'text-zinc-600 hover:text-zinc-900'
-                }`}
-              >
-                {copy.gallery.allTab}
-              </button>
-              {VISIBLE_FILTER_CATEGORIES.map((cat) => (
+            <div className="flex flex-col md:items-end gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
-                  key={cat}
+                  type="button"
+                  disabled={downloadingAll || loading || photos.length === 0}
+                  onClick={() => void handleDownloadAllPhotos()}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    {downloadingAll
+                      ? `${copy.gallery.downloadingAllCta}${
+                          downloadProgress ? ` ${downloadProgress.done}/${downloadProgress.total}` : ''
+                        }`
+                      : `${copy.gallery.downloadAllCta} (${photos.length})`}
+                  </span>
+                </button>
+              </div>
+              {downloadFeedback && (
+                <p
+                  role="status"
+                  className={`text-xs px-3 py-1.5 border ${
+                    downloadFeedback.type === 'success'
+                      ? 'border-[#244033]/30 bg-emerald-50/40 text-[#1a3026]'
+                      : downloadFeedback.type === 'warning'
+                        ? 'border-amber-300 bg-amber-50 text-amber-950'
+                        : 'border-red-300 bg-red-50 text-red-900'
+                  }`}
+                >
+                  {downloadFeedback.text}
+                </p>
+              )}
+              <div
+                role="tablist"
+                aria-label={copy.gallery.filterAria}
+                className="inline-flex flex-wrap items-center gap-1 p-1 bg-zinc-200/70"
+              >
+                <button
                   type="button"
                   role="tab"
-                  aria-selected={filter === cat}
-                  onClick={() => setFilter(cat)}
+                  aria-selected={filter === 'all'}
+                  onClick={() => setFilter('all')}
                   className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    filter === cat
+                    filter === 'all'
                       ? 'bg-white text-zinc-900 shadow-xs'
                       : 'text-zinc-600 hover:text-zinc-900'
                   }`}
                 >
-                  {copy.gallery.categories[cat]}
+                  {copy.gallery.allTab}
                 </button>
-              ))}
+                {VISIBLE_FILTER_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === cat}
+                    onClick={() => setFilter(cat)}
+                    className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      filter === cat
+                        ? 'bg-white text-zinc-900 shadow-xs'
+                        : 'text-zinc-600 hover:text-zinc-900'
+                    }`}
+                  >
+                    {copy.gallery.categories[cat]}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>

@@ -493,10 +493,12 @@ function WeddingAppContent() {
             config={config}
             schedule={schedule}
             songWishes={songWishes}
+            photos={photos}
             onSignIn={handleSignIn}
             onConfigUpdated={setConfig}
             onScheduleUpdated={setSchedule}
             onSongWishesUpdated={setSongWishes}
+            onPhotosUpdated={setPhotos}
             onBackToInvitation={() => handleSelectMode('guest', 'top')}
           />
         ) : (

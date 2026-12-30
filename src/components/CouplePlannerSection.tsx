@@ -14,10 +14,12 @@ import {
   fetchAllRsvps,
   fetchScheduleItems,
   fetchSongWishes,
+  fetchWeddingPhotos,
   MAIN_WEDDING_ID,
   saveScheduleItem,
   saveWeddingConfig,
 } from '../lib/firebase';
+import { downloadAllWeddingPhotosZip } from '../lib/photoDownload';
 import {
   type AttendanceStatus,
   FRIDAY_LABEL,
@@ -29,6 +31,7 @@ import {
   type SongWish,
   VALIDATION_LIMITS,
   type WeddingConfig,
+  type WeddingPhoto,
 } from '../types/wedding';
 
 interface CouplePlannerSectionProps {
@@ -37,10 +40,12 @@ interface CouplePlannerSectionProps {
   config: WeddingConfig;
   schedule: ScheduleItem[];
   songWishes: SongWish[];
+  photos: WeddingPhoto[];
   onSignIn: () => Promise<void>;
   onConfigUpdated: (next: WeddingConfig) => void;
   onScheduleUpdated: (next: ScheduleItem[]) => void;
   onSongWishesUpdated: (next: SongWish[]) => void;
+  onPhotosUpdated: (next: WeddingPhoto[]) => void;
   onBackToInvitation: () => void;
 }
 
@@ -53,10 +58,12 @@ export function CouplePlannerSection({
   config,
   schedule,
   songWishes,
+  photos,
   onSignIn,
   onConfigUpdated,
   onScheduleUpdated,
   onSongWishesUpdated,
+  onPhotosUpdated,
   onBackToInvitation,
 }: CouplePlannerSectionProps) {
   const [activeTab, setActiveTab] = useState<PlannerTab>('guests');
@@ -69,6 +76,12 @@ export function CouplePlannerSection({
   const [searchQuery, setSearchQuery] = useState('');
   const [tableDrafts, setTableDrafts] = useState<Record<string, string>>({});
   const [savingRowId, setSavingRowId] = useState<string | null>(null);
+  const [downloadingPhotos, setDownloadingPhotos] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState<{ done: number; total: number } | null>(null);
+  const [photoFeedback, setPhotoFeedback] = useState<{
+    type: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
 
   const [configDraft, setConfigDraft] = useState<WeddingConfig>(config);
   const [savingConfig, setSavingConfig] = useState(false);
@@ -100,16 +113,18 @@ export function CouplePlannerSection({
     setRsvpError(null);
 
     try {
-      const [rows, massages, lamas, freshSongs] = await Promise.all([
+      const [rows, massages, lamas, freshSongs, freshPhotos] = await Promise.all([
         fetchAllRsvps(),
         fetchAllMassageRegistrations(),
         fetchAllLamaRegistrations(),
         fetchSongWishes(),
+        fetchWeddingPhotos(),
       ]);
       setRsvps(rows);
       setMassageList(massages);
       setLamaList(lamas);
       onSongWishesUpdated(freshSongs);
+      onPhotosUpdated(freshPhotos);
       const drafts: Record<string, string> = {};
       rows.forEach((row) => {
         drafts[row.id] = row.tableAssignment || '';
@@ -120,7 +135,7 @@ export function CouplePlannerSection({
     } finally {
       setLoadingRsvps(false);
     }
-  }, [user, isAdmin, onSongWishesUpdated]);
+  }, [user, isAdmin, onSongWishesUpdated, onPhotosUpdated]);
 
   useEffect(() => {
     void loadPlannerData();
@@ -446,6 +461,48 @@ export function CouplePlannerSection({
     [lamaList],
   );
 
+  const handleDownloadAllPhotos = async () => {
+    if (photos.length === 0) {
+      setPhotoFeedback({
+        type: 'warning',
+        text: 'Noch keine Gäste-Fotos zum Herunterladen vorhanden.',
+      });
+      return;
+    }
+    setDownloadingPhotos(true);
+    setPhotoProgress({ done: 0, total: photos.length });
+    setPhotoFeedback(null);
+    try {
+      const result = await downloadAllWeddingPhotosZip(photos, (done, total) => {
+        setPhotoProgress({ done, total });
+      });
+      if (result.downloaded === 0) {
+        setPhotoFeedback({
+          type: 'error',
+          text: `0 von ${photos.length} Fotos konnten geladen werden.`,
+        });
+      } else if (result.failed > 0) {
+        setPhotoFeedback({
+          type: 'warning',
+          text: `${result.downloaded} von ${photos.length} Fotos heruntergeladen (${result.failed} konnten nicht geladen werden).`,
+        });
+      } else {
+        setPhotoFeedback({
+          type: 'success',
+          text: `${result.downloaded} Fotos als ZIP heruntergeladen.`,
+        });
+      }
+    } catch (err) {
+      setPhotoFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'ZIP konnte nicht erstellt werden.',
+      });
+    } finally {
+      setDownloadingPhotos(false);
+      setPhotoProgress(null);
+    }
+  };
+
   return (
     <section className="py-14 lg:py-20 bg-[#FAFAF8] min-h-[75vh]">
       <div className="max-w-[1200px] mx-auto px-6">
@@ -461,15 +518,30 @@ export function CouplePlannerSection({
 
           <div className="flex flex-wrap items-center gap-3">
             {user && isAdmin && (
-              <button
-                type="button"
-                disabled={loadingRsvps}
-                onClick={() => void loadPlannerData()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 border border-zinc-300 bg-white text-xs font-medium text-zinc-700 hover:text-zinc-900 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingRsvps ? 'animate-spin' : ''}`} />
-                <span>{loadingRsvps ? 'Lädt…' : 'Aktualisieren'}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={downloadingPhotos || photos.length === 0}
+                  onClick={() => void handleDownloadAllPhotos()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    {downloadingPhotos
+                      ? `ZIP wird erstellt…${photoProgress ? ` ${photoProgress.done}/${photoProgress.total}` : ''}`
+                      : `Alle Fotos herunterladen (${photos.length})`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={loadingRsvps}
+                  onClick={() => void loadPlannerData()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 border border-zinc-300 bg-white text-xs font-medium text-zinc-700 hover:text-zinc-900 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingRsvps ? 'animate-spin' : ''}`} />
+                  <span>{loadingRsvps ? 'Lädt…' : 'Aktualisieren'}</span>
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -480,6 +552,21 @@ export function CouplePlannerSection({
             </button>
           </div>
         </div>
+
+        {photoFeedback && user && isAdmin && (
+          <div
+            role="status"
+            className={`mt-4 border p-3 text-xs ${
+              photoFeedback.type === 'success'
+                ? 'border-[#244033]/30 bg-emerald-50/40 text-[#1a3026]'
+                : photoFeedback.type === 'warning'
+                  ? 'border-amber-300 bg-amber-50 text-amber-950'
+                  : 'border-red-300 bg-red-50 text-red-900'
+            }`}
+          >
+            {photoFeedback.text}
+          </div>
+        )}
 
         {!user ? (
           <div className="mt-10 max-w-xl bg-white border border-zinc-200 p-8 space-y-5">
