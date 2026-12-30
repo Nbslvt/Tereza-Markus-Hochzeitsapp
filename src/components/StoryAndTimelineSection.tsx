@@ -304,21 +304,39 @@ export function StoryAndTimelineSection({
       <section id="geschichte" className="py-16 lg:py-24 border-b border-zinc-200 bg-white">
         <div className="max-w-[1200px] mx-auto px-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
-            <div className="lg:col-span-5">
-              <div className="aspect-[3/4] overflow-hidden border border-zinc-200 bg-zinc-100">
-                <ResilientImage
-                  src={COUPLE_IMAGES.couplePortrait}
-                  alt={`${config.coupleNames} — Gemeinsames Paarfoto am See`}
-                  className="w-full h-full object-cover object-top"
-                  fallbackTitle={config.coupleNames}
-                />
+            <div className="lg:col-span-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                <div>
+                  <div className="aspect-[3/4] overflow-hidden border border-zinc-200 bg-zinc-100">
+                    <ResilientImage
+                      src={COUPLE_IMAGES.couplePortrait}
+                      alt={`${config.coupleNames} — Gemeinsames Paarfoto am See`}
+                      className="w-full h-full object-cover object-top"
+                      fallbackTitle={config.coupleNames}
+                    />
+                  </div>
+                  <p className="mt-2.5 text-xs font-serif italic text-zinc-500">
+                    Fig. 1 — {config.coupleNames} am See
+                  </p>
+                </div>
+
+                <div className="sm:mt-6">
+                  <div className="aspect-[3/4] overflow-hidden border border-zinc-200 bg-zinc-100">
+                    <ResilientImage
+                      src={COUPLE_IMAGES.couplePortraitLaughing}
+                      alt={`${config.coupleNames} — Gemeinsam lachend`}
+                      className="w-full h-full object-cover object-[50%_38%]"
+                      fallbackTitle={config.coupleNames}
+                    />
+                  </div>
+                  <p className="mt-2.5 text-xs font-serif italic text-zinc-500">
+                    Fig. 1b — {config.coupleNames}
+                  </p>
+                </div>
               </div>
-              <p className="mt-3 text-xs font-serif italic text-zinc-500">
-                Fig. 1 — {config.coupleNames} am See
-              </p>
             </div>
 
-            <div className="lg:col-span-7">
+            <div className="lg:col-span-6">
               <p className="text-xs text-zinc-500 tracking-wide mb-3">
                 Unsere Geschichte · Hochzeitswochenende
               </p>
@@ -509,13 +527,13 @@ export function StoryAndTimelineSection({
                 <div className="aspect-[4/3] overflow-hidden border border-zinc-200 bg-zinc-100">
                   <ResilientImage
                     src={COUPLE_IMAGES.wintergartenDinner}
-                    alt="Der lichtdurchflutete Wintergarten der FlowFarm Mairhof mit Panoramablick über den Vinschgau"
+                    alt="Der lichtdurchflutete Partyraum der FlowFarm Mairhof mit Panoramablick über den Vinschgau"
                     className="w-full h-full object-cover"
-                    fallbackTitle="Wintergarten · FlowFarm Mairhof"
+                    fallbackTitle="Partyraum · FlowFarm Mairhof"
                   />
                 </div>
                 <p className="mt-2.5 text-xs font-serif italic text-zinc-500">
-                  Fig. 4 — Der gläserne Wintergarten für unsere Partynacht (und als
+                  Fig. 4 — Der Partyraum für unsere Partynacht (und als
                   Schlechtwetter-Alternative) mit Blick über den Vinschgau
                 </p>
               </div>
@@ -556,9 +574,10 @@ export function StoryAndTimelineSection({
               Massage-Voranmeldung
             </h3>
             <p className="text-sm text-zinc-600 leading-relaxed mb-6">
-              Parallel zum Lamaspaziergang planen wir ein Massage-Angebot auf dem Mairhof. Bitte
-              meldet euch bis spätestens 31. Juli 2027 an — es findet statt, sobald sich genügend
-              Personen vormerken, und wir geben euch rechtzeitig Bescheid!
+              Parallel zum Lamaspaziergang planen wir ein Massage-Angebot auf dem Mairhof. Es steht
+              auch Gästen ohne Übernachtung offen. Bitte meldet euch bis spätestens 31. Juli 2027
+              an — es findet statt, sobald sich genügend Personen vormerken, und wir geben euch
+              rechtzeitig Bescheid!
             </p>
 
             <form onSubmit={handleMassageSubmit} noValidate className="space-y-4">
@@ -763,7 +782,8 @@ export function StoryAndTimelineSection({
             </h3>
             <p className="text-sm text-zinc-600 leading-relaxed mb-6">
               Meldet euch kurz ohne Anmeldung für unseren gemeinsamen Spaziergang mit den Lamas an —
-              ihr bekommt sofort eine Bestätigung per E-Mail.
+              er steht auch Gästen ohne Übernachtung offen. Ihr bekommt sofort eine Bestätigung per
+              E-Mail.
             </p>
 
             <form onSubmit={handleLamaSubmit} noValidate className="space-y-4">

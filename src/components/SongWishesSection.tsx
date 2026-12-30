@@ -160,7 +160,7 @@ export function SongWishesSection({
                 Eure Wunschlieder für die Party
               </h2>
               <p className="mt-4 text-sm text-zinc-600 leading-relaxed max-w-[44ch]">
-                Ab 20:00 Uhr heißt es freie Musik im Wintergarten und auf dem Hof. Bitte schickt
+                Ab 20:00 Uhr heißt es freie Musik im Partyraum und auf dem Hof. Bitte schickt
                 uns eure Wunschlieder spätestens bis zum 20. August 2027 ganz ohne Anmeldung über
                 das Formular — ihr erhaltet eine persönliche Bestätigung per E-Mail.
               </p>

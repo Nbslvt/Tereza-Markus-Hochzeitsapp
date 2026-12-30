@@ -1,4 +1,4 @@
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import type { WeddingConfig } from '../types/wedding';
 
@@ -45,7 +45,7 @@ export function LocationAndInfoTabs({ config }: LocationAndInfoTabsProps) {
               [
                 { id: 'venue', label: 'Hof & Garten' },
                 { id: 'travel', label: 'Anreise & Parken' },
-                { id: 'hotels', label: 'Hotels & Shuttle' },
+                { id: 'hotels', label: 'Hotels & Unterkünfte' },
                 { id: 'registry', label: 'Wunschliste' },
               ] as const
             ).map((tab) => (
@@ -77,7 +77,7 @@ export function LocationAndInfoTabs({ config }: LocationAndInfoTabsProps) {
                 <p className="text-sm text-zinc-600 leading-relaxed max-w-[60ch]">
                   Der jahrhundertealte Bergbauernhof in Gschneir auf rund 1.350 m Höhe verbindet
                   die historische Stube aus dem Jahr 1530 mit einem lichtdurchfluteten modernen
-                  Wintergarten sowie einer eigenen Kapelle auf der Kapellenwiese — mit freiem
+                  Partyraum sowie einer eigenen Kapelle auf der Kapellenwiese — mit freiem
                   Blick auf Ortler und Stilfser Joch. Für die Wiese rund um die Kapelle empfehlen
                   wir bequeme Blockabsätze oder flache Schuhe.
                 </p>
@@ -108,7 +108,7 @@ export function LocationAndInfoTabs({ config }: LocationAndInfoTabsProps) {
                   <p className="text-xs text-zinc-500 mb-1">Kapelle &amp; Schlechtwetter-Plan</p>
                   <p className="text-sm text-zinc-700">
                     Bei Bergwetter weichen wir von der Kapellenwiese direkt in den überdachten
-                    Wintergarten und die historische Stube aus.
+                    Partyraum und die historische Stube aus.
                   </p>
                 </div>
                 <div>
@@ -147,87 +147,103 @@ export function LocationAndInfoTabs({ config }: LocationAndInfoTabsProps) {
                 </p>
               </div>
               <div>
-                <p className="text-xs text-zinc-500 mb-2">Rückfahrt am Abend</p>
+                <p className="text-xs text-zinc-500 mb-2">Rückweg am Abend</p>
                 <h3 className="font-serif text-xl font-medium text-zinc-900 mb-2">
-                  Heimbring-Shuttle ab 23:00 Uhr
+                  Alles in Fußdistanz
                 </h3>
                 <p className="text-sm text-zinc-600 leading-relaxed">
-                  Ab 23:00 Uhr bis 03:00 Uhr bringt euch unser Fahrdienst sicher zu den
-                  Unterkünften in Schluderns, Glurns und Mals.
+                  Alle drei Unterkünfte sind vom Mairhof aus bequem zu Fuß erreichbar — ihr könnt
+                  also den ganzen Abend entspannt mit uns feiern.
                 </p>
               </div>
             </div>
           )}
 
           {activeTab === 'hotels' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div className="border border-zinc-200 bg-white p-6">
-                <p className="text-xs text-zinc-500 mb-1">
-                  Direkt auf dem Hof · Unter einem Dach
+            <div className="space-y-8">
+              <div className="border-b border-zinc-200 pb-6 space-y-2 max-w-3xl">
+                <p className="text-sm text-zinc-700 leading-relaxed">
+                  Alle drei Unterkünfte sind in Fußdistanz erreichbar. Die Zuweisung erfolgt durch
+                  das Brautpaar unter Berücksichtigung spezifischer Bedürfnisse (z. B. Kinder und
+                  Senioren).
                 </p>
-                <h3 className="font-serif text-2xl font-medium text-zinc-900 mb-2">
-                  Mairhof Suiten · Zirben &amp; Ortler
-                </h3>
-                <p className="text-sm text-zinc-600 leading-relaxed mb-4">
-                  Für den engsten Kreis stehen die stilvollen Suiten direkt auf der FlowFarm
-                  Mairhof inklusive regionalem Bio-Frühstück zur Verfügung.
+                <p className="text-sm text-zinc-600 leading-relaxed">
+                  Die indikativen Kosten liegen bei ca. <span className="font-medium text-zinc-900 tabular-nums">80 € / Nacht</span>.
+                  Die genauen Kosten werden mit der Reservierung kommuniziert.
                 </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-xs text-zinc-700 font-medium tabular-nums">
-                    Stichwort: TEREZA-MARKUS-2027
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('hotel1', 'TEREZA-MARKUS-2027')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-zinc-300 text-xs font-medium text-zinc-700 hover:text-zinc-900 whitespace-nowrap"
-                  >
-                    {copiedKey === 'hotel1' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[#244033]" />
-                        <span>Kopiert</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Code kopieren</span>
-                      </>
-                    )}
-                  </button>
-                </div>
               </div>
 
-              <div className="border border-zinc-200 bg-white p-6">
-                <p className="text-xs text-zinc-500 mb-1">
-                  Gschneir &amp; Umgebung · Kurzer Shuttle
-                </p>
-                <h3 className="font-serif text-2xl font-medium text-zinc-900 mb-2">
-                  Pension Ortlerblick &amp; Hotels in Schluderns
-                </h3>
-                <p className="text-sm text-zinc-600 leading-relaxed mb-4">
-                  In unmittelbarer Nachbarschaft sowie in Schluderns, Glurns und Mals gibt es
-                  weitere gemütliche Zimmer und Pensionen mit nächtlicher Shuttle-Anbindung.
-                </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-xs text-zinc-700 font-medium tabular-nums">
-                    Stichwort: MAIRHOF-2027
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('hotel2', 'MAIRHOF-2027')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-zinc-300 text-xs font-medium text-zinc-700 hover:text-zinc-900 whitespace-nowrap"
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="border border-zinc-200 bg-white p-6 flex flex-col justify-between gap-4">
+                  <div>
+                    <p className="text-xs text-zinc-500 mb-1">
+                      Direkt auf dem Hof · Unter einem Dach
+                    </p>
+                    <h3 className="font-serif text-2xl font-medium text-zinc-900 mb-2">
+                      Mairhof Suiten · Zirben &amp; Ortler
+                    </h3>
+                    <p className="text-sm text-zinc-600 leading-relaxed">
+                      Für den engsten Kreis stehen die stilvollen Suiten direkt auf der FlowFarm
+                      Mairhof inklusive regionalem Bio-Frühstück zur Verfügung.
+                    </p>
+                  </div>
+                  <a
+                    href="https://www.mairhof.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#244033] hover:text-[#1a3026] underline underline-offset-4 self-start"
                   >
-                    {copiedKey === 'hotel2' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[#244033]" />
-                        <span>Kopiert</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Code kopieren</span>
-                      </>
-                    )}
-                  </button>
+                    <span>www.mairhof.com</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+
+                <div className="border border-zinc-200 bg-white p-6 flex flex-col justify-between gap-4">
+                  <div>
+                    <p className="text-xs text-zinc-500 mb-1">
+                      Gschneir &amp; Umgebung · Fußdistanz
+                    </p>
+                    <h3 className="font-serif text-2xl font-medium text-zinc-900 mb-2">
+                      Pension Ortlerblick
+                    </h3>
+                    <p className="text-sm text-zinc-600 leading-relaxed">
+                      In unmittelbarer Nachbarschaft in Gschneir und Umgebung gibt es gemütliche
+                      Zimmer und Pensionen in angenehmer Fußdistanz zum Mairhof.
+                    </p>
+                  </div>
+                  <a
+                    href="https://www.ortlerblick.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#244033] hover:text-[#1a3026] underline underline-offset-4 self-start"
+                  >
+                    <span>www.ortlerblick.com</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+
+                <div className="border border-zinc-200 bg-white p-6 flex flex-col justify-between gap-4">
+                  <div>
+                    <p className="text-xs text-zinc-500 mb-1">
+                      Schluderns · Fußdistanz
+                    </p>
+                    <h3 className="font-serif text-2xl font-medium text-zinc-900 mb-2">
+                      Palihof
+                    </h3>
+                    <p className="text-sm text-zinc-600 leading-relaxed">
+                      Charmante Unterkunft in Fußdistanz zum Hochzeitsort — ideal für ein
+                      entspanntes Wochenende im Vinschgau.
+                    </p>
+                  </div>
+                  <a
+                    href="https://www.palihof.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#244033] hover:text-[#1a3026] underline underline-offset-4 self-start"
+                  >
+                    <span>www.palihof.com</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
                 </div>
               </div>
             </div>

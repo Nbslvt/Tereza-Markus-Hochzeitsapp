@@ -91,7 +91,7 @@ export function HeroSection({ config, onJumpTo }: HeroSectionProps) {
                 {config.coupleNames} laden euch herzlich zu einer unvergesslichen Sommerhochzeit
                 in die FlowFarm Mairhof nach Schluderns ein — mit Trauung bei der hofeigenen
                 Kapelle, Hochzeitsessen im Garten vor der Kirche und Sommernachtsparty im
-                Wintergarten mit Ortlerblick.
+                Partyraum mit Ortlerblick.
               </p>
             </div>
 
@@ -133,7 +133,7 @@ export function HeroSection({ config, onJumpTo }: HeroSectionProps) {
             <div className="relative flex-1 min-h-[300px] lg:min-h-[460px] overflow-hidden border border-zinc-200 bg-zinc-100">
               <ResilientImage
                 src={COUPLE_IMAGES.heroEstate}
-                alt={`${config.venueName} in ${config.venueCity} — Garten, Wintergarten und Blick über Schluderns auf den Ortler`}
+                alt={`${config.venueName} in ${config.venueCity} — Garten, Partyraum und Blick über Schluderns auf den Ortler`}
                 className="w-full h-full object-cover"
                 fallbackTitle={`${config.venueName} · ${config.venueCity}`}
               />

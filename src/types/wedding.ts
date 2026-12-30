@@ -208,9 +208,9 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfig = {
   dressCode: 'Festlich Sommerlich · Leichte Naturtöne & Alpine Eleganz',
   storyTitle: 'Von unseren ersten gemeinsamen Wegen bis in die FlowFarm Mairhof',
   storyText:
-    'Viele gemeinsame Abenteuer, Wanderungen in den Bergen und unzählige unvergessene Abende mit unseren Liebsten führen uns am 27. und 28. August 2027 nach Schluderns in die FlowFarm Mairhof. Hoch über dem Vinschgau, zwischen der historischen Stube, dem modernen Wintergarten und der hofeigenen Kapelle auf der Kapellenwiese möchten wir mit euch gemeinsam Ja sagen und dieses Wochenende mit Blick auf den Ortler feiern.',
+    'Viele gemeinsame Abenteuer, Wanderungen in den Bergen und unzählige unvergessene Abende mit unseren Liebsten führen uns am 27. und 28. August 2027 nach Schluderns in die FlowFarm Mairhof. Hoch über dem Vinschgau, zwischen der historischen Stube, dem modernen Partyraum und der hofeigenen Kapelle auf der Kapellenwiese möchten wir mit euch gemeinsam Ja sagen und dieses Wochenende mit Blick auf den Ortler feiern.',
   registryText:
-    'Eure Anwesenheit auf dem Mairhof in Schluderns ist für Tereza & Markus das schönste Geschenk. Wer uns darüber hinaus eine Freude bereiten möchte, unterstützt unsere geplante Hochzeitsreise — eine kleine Wunschbox steht am Abend im Wintergarten bereit.',
+    'Eure Anwesenheit auf dem Mairhof in Schluderns ist für Tereza & Markus das schönste Geschenk. Wer uns darüber hinaus eine Freude bereiten möchte, unterstützt unsere geplante Hochzeitsreise.',
 };
 
 export const FRIDAY_LABEL = 'Freitag, 27.08.2027';
@@ -249,7 +249,7 @@ export const DEFAULT_SCHEDULE_ITEMS: ScheduleItem[] = [
     title: 'Lamaspaziergang mit Kindern',
     location: 'Hof & Wiesen rund um Gschneir',
     description:
-      'Gemeinsamer Vormittagsspaziergang mit den Lamas über die sonnigen Wiesen — ein besonderes Erlebnis für Kinder, Familien und Naturfreunde.',
+      'Gemeinsamer Vormittagsspaziergang mit den Lamas über die sonnigen Wiesen — ein besonderes Erlebnis für Kinder, Familien und Naturfreunde. Das Angebot steht auch Gästen ohne Übernachtung offen.',
     sortOrder: 3,
     visibility: 'public',
   },
@@ -261,7 +261,7 @@ export const DEFAULT_SCHEDULE_ITEMS: ScheduleItem[] = [
     title: 'Entspannende Massage (auf Voranmeldung)',
     location: 'Ruhebereich · FlowFarm Mairhof',
     description:
-      'Parallel zum Lamaspaziergang könnt ihr euch verwöhnen lassen — das Angebot findet statt, sofern sich genügend Personen bis spätestens 31. Juli 2027 anmelden.',
+      'Parallel zum Lamaspaziergang könnt ihr euch verwöhnen lassen — das Angebot steht auch Gästen ohne Übernachtung offen und findet statt, sofern sich genügend Personen bis spätestens 31. Juli 2027 anmelden.',
     sortOrder: 4,
     visibility: 'public',
   },
@@ -296,7 +296,7 @@ export const DEFAULT_SCHEDULE_ITEMS: ScheduleItem[] = [
     title: 'Sektempfang & Hochzeitstorte',
     location: 'Garten vor der Kirche',
     description:
-      'Anschnitt der Hochzeitstorte, feine Südtiroler Häppchen, Kaffee und gemeinsame Erinnerungsfotos vor der Bergkulisse.',
+      'Anschnitt der Hochzeitstorte, Kaffee und gemeinsame Erinnerungsfotos vor der Bergkulisse.',
     sortOrder: 7,
     visibility: 'public',
   },
@@ -308,7 +308,7 @@ export const DEFAULT_SCHEDULE_ITEMS: ScheduleItem[] = [
     title: 'Hochzeitsessen im Garten',
     location: 'Garten vor der Kirche',
     description:
-      'Regionales Sommermenü im Garten vor der Kirche, begleitet von ausgesuchten Südtiroler Weinen.',
+      'Regionales Essen im Garten vor der Kirche, begleitet von ausgesuchten Südtiroler Weinen.',
     sortOrder: 8,
     visibility: 'public',
   },
@@ -318,7 +318,7 @@ export const DEFAULT_SCHEDULE_ITEMS: ScheduleItem[] = [
     day: SATURDAY_LABEL,
     time: 'ab 20:00 Uhr',
     title: 'Musik, Tanz & Sommernachtsparty',
-    location: 'Wintergarten & Hof',
+    location: 'Partyraum & Hof',
     description:
       'Ab 20:00 Uhr starten wir in die lange Partynacht mit freier Musik — schickt uns eure Wunschlieder bitte bis spätestens 20. August 2027 für die Playlist!',
     sortOrder: 9,
@@ -337,4 +337,5 @@ export const COUPLE_IMAGES = {
   wintergartenDinner: `${BASE_URL}src/assets/images/mairhof_orig_wintergarten_2.jpg`,
   stube: `${BASE_URL}src/assets/images/mairhof_orig_stube.jpg`,
   couplePortrait: `${BASE_URL}assets/aistudio/20220709_172252_0__c8e897a3.jpg`,
+  couplePortraitLaughing: `${BASE_URL}assets/aistudio/IMG_20261230_094839_8b8cda3b.jpg`,
 } as const;

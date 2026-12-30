@@ -71,9 +71,17 @@ function sanitizeRemoteConfig(remote: WeddingConfig): {
       venueCity: pick(remote.venueCity, DEFAULT_WEDDING_CONFIG.venueCity),
       venueAddress: pick(remote.venueAddress, DEFAULT_WEDDING_CONFIG.venueAddress),
       dressCode: pick(remote.dressCode, DEFAULT_WEDDING_CONFIG.dressCode),
-      storyTitle: pick(remote.storyTitle, DEFAULT_WEDDING_CONFIG.storyTitle),
-      storyText: pick(remote.storyText, DEFAULT_WEDDING_CONFIG.storyText),
-      registryText: pick(remote.registryText, DEFAULT_WEDDING_CONFIG.registryText),
+      storyTitle: pick(remote.storyTitle, DEFAULT_WEDDING_CONFIG.storyTitle).replace(
+        /wintergarten/gi,
+        'Partyraum',
+      ),
+      storyText: pick(remote.storyText, DEFAULT_WEDDING_CONFIG.storyText).replace(
+        /wintergarten/gi,
+        'Partyraum',
+      ),
+      registryText: pick(remote.registryText, DEFAULT_WEDDING_CONFIG.registryText)
+        .replace(/wintergarten/gi, 'Partyraum')
+        .replace(/\s*[—–-]\s*eine kleine Wunschbox steht am Abend im (?:Partyraum|Wintergarten) bereit\.?/gi, '.'),
     },
   };
 }
@@ -190,12 +198,22 @@ function WeddingAppContent() {
           ).map((item) => {
             if (
               (item.id.includes('massage') || /massage/i.test(item.title)) &&
-              item.description.includes('sofern sich genügend Personen vorab anmelden')
+              (item.description.includes('sofern sich genügend Personen vorab anmelden') ||
+                !item.description.includes('ohne Übernachtung'))
             ) {
               return {
                 ...item,
                 description:
-                  'Parallel zum Lamaspaziergang könnt ihr euch verwöhnen lassen — das Angebot findet statt, sofern sich genügend Personen bis spätestens 31. Juli 2027 anmelden.',
+                  'Parallel zum Lamaspaziergang könnt ihr euch verwöhnen lassen — das Angebot steht auch Gästen ohne Übernachtung offen und findet statt, sofern sich genügend Personen bis spätestens 31. Juli 2027 anmelden.',
+              };
+            }
+            if (
+              (item.id.includes('lama') || /lama/i.test(item.title)) &&
+              !item.description.includes('ohne Übernachtung')
+            ) {
+              return {
+                ...item,
+                description: `${item.description.replace(/\s*$/, '')} Das Angebot steht auch Gästen ohne Übernachtung offen.`,
               };
             }
             if (
@@ -234,7 +252,7 @@ function WeddingAppContent() {
                 title: 'Hochzeitsessen im Garten',
                 location: 'Garten vor der Kirche',
                 description:
-                  'Regionales Sommermenü im Garten vor der Kirche, begleitet von ausgesuchten Südtiroler Weinen.',
+                  'Regionales Essen im Garten vor der Kirche, begleitet von ausgesuchten Südtiroler Weinen.',
               };
             }
             if (
@@ -248,13 +266,41 @@ function WeddingAppContent() {
               };
             }
             return item;
-          });
+          }).map((item) => ({
+            ...item,
+            title: item.title.replace(/wintergarten/gi, 'Partyraum'),
+            location: item.location.replace(/wintergarten/gi, 'Partyraum'),
+            description: item.description
+              .replace(/wintergarten/gi, 'Partyraum')
+              .replace(/,\s*feine Südtiroler Häppchen/gi, '')
+              .replace(/feine Südtiroler Häppchen,\s*/gi, '')
+              .replace(/feine Südtiroler Häppchen/gi, '')
+              .replace(/Sommermenü/gi, 'Essen'),
+          }));
           setSchedule(normalizedSchedule);
         }
       })
       .catch((err) => {
         console.error('Could not load schedule:', err);
       });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authReady) return;
+    if (!user || !isAdmin) {
+      setGuestbook([]);
+      setGuestbookError(null);
+      setLoadingGuestbook(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingGuestbook(true);
+    setGuestbookError(null);
 
     fetchGuestbookEntries()
       .then((entries) => {
@@ -276,11 +322,11 @@ function WeddingAppContent() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [authReady, user, isAdmin]);
 
   useEffect(() => {
     if (!authReady) return;
-    if (!user) {
+    if (!user || !isAdmin) {
       setPhotos([]);
       setPhotosError(null);
       setLoadingPhotos(false);
@@ -311,7 +357,7 @@ function WeddingAppContent() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, user]);
+  }, [authReady, user, isAdmin]);
 
   useEffect(() => {
     if (!user || !isAdmin) {

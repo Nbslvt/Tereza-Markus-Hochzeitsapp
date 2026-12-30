@@ -161,7 +161,7 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
             }}
             className="block py-2.5 text-sm text-zinc-800 border-b border-zinc-100"
           >
-            Musikwünsche (ab 20:00)
+            Musikwünsche
           </a>
           <a
             href="#gaestebuch"

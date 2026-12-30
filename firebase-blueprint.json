@@ -545,11 +545,11 @@
     },
     "/guestbook/{entryId}": {
       "schema": { "$ref": "#/entities/GuestbookEntry" },
-      "description": "Public guestbook messages written by guests."
+      "description": "Private guestbook messages written by guests (create-only supported for non-logged-in guests; readable only by couple/admin)."
     },
     "/photos/{photoId}": {
       "schema": { "$ref": "#/entities/WeddingPhoto" },
-      "description": "Wedding photo gallery entries (create-only supported for non-logged-in guests; readable only by verified logged-in guests and admin)."
+      "description": "Wedding photo gallery entries (create-only supported for non-logged-in guests; readable only by couple/admin)."
     },
     "/massageRegistrations/{registrationId}": {
       "schema": { "$ref": "#/entities/MassageRegistration" },

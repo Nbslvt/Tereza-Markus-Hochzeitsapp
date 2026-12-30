@@ -544,10 +544,10 @@ service cloud.firestore {
       );
     }
 
-    // Public Guestbook Wishes (No PII; create-only dropbox allowed for guests)
+    // Guestbook Wishes (No PII; viewable strictly by couple/admin; create-only dropbox allowed for guests)
     match /guestbook/{entryId} {
-      allow get: if isValidId(entryId) && existing().visibility == 'public';
-      allow list: if existing().visibility == 'public' || isAdmin();
+      allow get: if isValidId(entryId) && isAdmin();
+      allow list: if isAdmin();
       allow create: if isValidId(entryId) &&
         isValidGuestbookEntry(incoming()) &&
         incoming().createdAt == request.time && (
@@ -579,16 +579,10 @@ service cloud.firestore {
       );
     }
 
-    // Wedding Photo Gallery Metadata (No PII; viewable by verified logged-in guests and admin; create-only dropbox allowed for guests)
+    // Wedding Photo Gallery Metadata (No PII; viewable strictly by couple/admin; create-only dropbox allowed for guests)
     match /photos/{photoId} {
-      allow get: if isVerified() && isValidId(photoId) && (
-        existing().visibility == 'public' ||
-        isAdmin()
-      );
-      allow list: if isVerified() && (
-        existing().visibility == 'public' ||
-        isAdmin()
-      );
+      allow get: if isValidId(photoId) && isAdmin();
+      allow list: if isAdmin();
       allow create: if isValidId(photoId) &&
         isValidPhoto(incoming()) &&
         incoming().createdAt == request.time && (

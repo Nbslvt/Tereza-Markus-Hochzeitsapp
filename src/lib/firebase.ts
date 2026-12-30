@@ -574,10 +574,13 @@ export async function createGuestbookEntry(
   const path = `guestbook/${entryId}`;
   try {
     await setDoc(doc(db, 'guestbook', entryId), payload);
-    const fresh = await getDoc(doc(db, 'guestbook', entryId));
     return {
-      ...(fresh.data() as Omit<GuestbookEntry, 'id'>),
-      id: fresh.id,
+      id: entryId,
+      userId: ownerId,
+      authorName: payload.authorName,
+      relation: payload.relation,
+      message: payload.message,
+      visibility: 'public',
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);

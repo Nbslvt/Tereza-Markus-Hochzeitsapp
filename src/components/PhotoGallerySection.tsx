@@ -32,7 +32,7 @@ type GalleryFilter = 'all' | PhotoCategory;
 const CATEGORY_LABELS: Record<PhotoCategory, string> = {
   kapelle: 'Kapelle & Trauung',
   empfang: 'Sektempfang & Hof',
-  dinner: 'Dinner & Wintergarten',
+  dinner: 'Dinner & Partyraum',
   feier: 'Feier & Tanz',
   portrait: 'Brautpaar & Gäste',
   archiv: 'Aus Archiv und Leben',
@@ -44,11 +44,12 @@ const CURATED_VENUE_PHOTOS: Array<{
   caption: string;
   uploaderName: string;
   category: PhotoCategory;
+  objectPositionClass?: string;
 }> = [
   {
     id: 'mairhof-panorama',
     imageUrl: COUPLE_IMAGES.mairhofPanorama,
-    caption: 'FlowFarm Mairhof in Gschneir — Hofansicht mit historischem Holzbau & Wintergarten',
+    caption: 'FlowFarm Mairhof in Gschneir — Hofansicht mit historischem Holzbau & Partyraum',
     uploaderName: 'www.mairhof.com',
     category: 'empfang',
   },
@@ -74,9 +75,9 @@ const CURATED_VENUE_PHOTOS: Array<{
     category: 'kapelle',
   },
   {
-    id: 'mairhof-wintergarten',
+    id: 'mairhof-partyraum',
     imageUrl: COUPLE_IMAGES.wintergartenDinner,
-    caption: 'Der lichtdurchflutete Wintergarten mit Panoramablick über das Tal',
+    caption: 'Der lichtdurchflutete Partyraum mit Panoramablick über das Tal',
     uploaderName: 'www.mairhof.com',
     category: 'dinner',
   },
@@ -93,6 +94,15 @@ const CURATED_VENUE_PHOTOS: Array<{
     caption: 'Tereza & Markus — Wir freuen uns auf das Wochenende mit euch',
     uploaderName: 'Tereza & Markus',
     category: 'portrait',
+    objectPositionClass: 'object-top',
+  },
+  {
+    id: 'tereza-markus-portrait-lachen',
+    imageUrl: COUPLE_IMAGES.couplePortraitLaughing,
+    caption: 'Tereza & Markus — Gemeinsam lachen',
+    uploaderName: 'Tereza & Markus',
+    category: 'portrait',
+    objectPositionClass: 'object-[50%_38%]',
   },
 ];
 
@@ -293,7 +303,7 @@ export function PhotoGallerySection({
       }
 
       const savedInDb = createdList.length > 0;
-      if (user && savedInDb) {
+      if (user && isAdmin && savedInDb) {
         onPhotosChange([...createdList.reverse(), ...photos]);
       }
 
@@ -328,7 +338,7 @@ export function PhotoGallerySection({
       } else if (savedInDb) {
         setUploadStatus({
           type: 'warning',
-          text: `${countLabel} sicher in der geschützten Hochzeitsgalerie gespeichert (sichtbar nach Anmeldung). ${emailResult.errorText ? `Hinweis zum E-Mail-Versand: ${emailResult.errorText}` : 'Die E-Mail-Benachrichtigung konnte gerade nicht zusätzlich gesendet werden.'}`,
+          text: `${countLabel} sicher für das Brautpaar in der Hochzeitsgalerie gespeichert. ${emailResult.errorText ? `Hinweis zum E-Mail-Versand: ${emailResult.errorText}` : 'Die E-Mail-Benachrichtigung konnte gerade nicht zusätzlich gesendet werden.'}`,
         });
       } else {
         setUploadStatus({
@@ -384,7 +394,7 @@ export function PhotoGallerySection({
             </h2>
           </div>
 
-          {user && (
+          {user && isAdmin && (
             <div
               role="tablist"
               aria-label="Fotos nach Bereich filtern"
@@ -445,7 +455,7 @@ export function PhotoGallerySection({
                   className="inline-flex items-center gap-1.5 text-xs text-[#244033] hover:text-[#1a3026] underline underline-offset-4 whitespace-nowrap shrink-0"
                 >
                   <LogIn className="w-3.5 h-3.5" />
-                  <span>Optional mit Google anmelden</span>
+                  <span>Brautpaar-Anmeldung</span>
                 </button>
               )}
             </div>
@@ -590,20 +600,20 @@ export function PhotoGallerySection({
           </form>
         </div>
 
-        {/* Protected Gallery Grid — Viewing Requires Login */}
+        {/* Protected Gallery Grid — Viewing Strictly Requires Couple (Admin) Login */}
         {!user ? (
           <div className="bg-white border border-zinc-200 p-8 lg:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div className="space-y-2 max-w-2xl">
               <div className="flex items-center gap-2 text-xs text-zinc-500 tracking-wide">
                 <Lock className="w-3.5 h-3.5 text-[#244033]" />
-                <span>Geschützte Ansicht</span>
+                <span>Geschützte Ansicht · Nur für das Brautpaar</span>
               </div>
               <h3 className="font-serif text-2xl font-medium text-zinc-900">
-                Galerie ansehen nur nach Anmeldung
+                Galerie nur mit Brautpaar-Anmeldung einsehbar
               </h3>
               <p className="text-sm text-zinc-600 leading-relaxed">
-                Eure eigenen Schnappschüsse könnt ihr oben ganz ohne Anmeldung abschicken. Zum
-                Ansehen aller Hochzeitsfotos meldet euch bitte kurz mit Google an.
+                Eure eigenen Schnappschüsse könnt ihr oben ganz ohne Anmeldung abschicken. Das
+                Ansehen aller Hochzeitsfotos ist ausschließlich mit dem Brautpaar-Konto möglich.
               </p>
             </div>
             <button
@@ -612,8 +622,23 @@ export function PhotoGallerySection({
               className="inline-flex items-center gap-2 px-5 py-3 border border-[#244033] bg-white text-[#244033] text-xs font-medium hover:bg-[#244033] hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               <LogIn className="w-4 h-4" />
-              <span>Anmelden &amp; Galerie ansehen</span>
+              <span>Als Brautpaar anmelden</span>
             </button>
+          </div>
+        ) : !isAdmin ? (
+          <div className="bg-white border border-zinc-200 p-8 lg:p-10 space-y-2">
+            <div className="flex items-center gap-2 text-xs text-zinc-500 tracking-wide">
+              <Lock className="w-3.5 h-3.5 text-[#244033]" />
+              <span>Zugriff nur für das Brautpaar</span>
+            </div>
+            <h3 className="font-serif text-2xl font-medium text-zinc-900">
+              Galerie nur mit Brautpaar-Anmeldung einsehbar
+            </h3>
+            <p className="text-sm text-zinc-600 leading-relaxed max-w-2xl">
+              Du bist aktuell als <span className="font-medium text-zinc-900">{user.email}</span>{' '}
+              angemeldet. Fotos hochladen kannst du oben jederzeit — die Ansicht der gesamten
+              Galerie ist aus Datenschutzgründen ausschließlich für das Brautpaar-Konto freigeschaltet.
+            </p>
           </div>
         ) : loading ? (
           <div className="py-12 text-center text-sm text-zinc-500">
@@ -687,7 +712,8 @@ export function PhotoGallerySection({
                     src={item.imageUrl}
                     alt={item.caption}
                     className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02] ${
-                      item.category === 'portrait' ? 'object-top' : ''
+                      item.objectPositionClass ??
+                      (item.category === 'portrait' ? 'object-top' : '')
                     }`}
                     fallbackTitle={config.venueName}
                   />

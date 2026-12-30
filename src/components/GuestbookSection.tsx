@@ -1,6 +1,6 @@
 import type { User } from 'firebase/auth';
 import type { Timestamp } from 'firebase/firestore';
-import { LogIn, Send, Trash2 } from 'lucide-react';
+import { Lock, LogIn, Send, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { sendWeddingFormEmail } from '../lib/emailService';
 import {
@@ -94,7 +94,9 @@ export function GuestbookSection({
           relation,
           trimmedMessage,
         );
-        onEntriesChange([created, ...entries]);
+        if (isAdmin) {
+          onEntriesChange([created, ...entries]);
+        }
         savedInDb = true;
       } catch (dbErr) {
         console.error('Guestbook Firestore save failed (continuing with email):', dbErr);
@@ -117,7 +119,7 @@ export function GuestbookSection({
         setFeedback({
           type: emailResult.guestConfirmationSent ? 'success' : 'warning',
           text:
-            `Vielen Dank für deine lieben Worte! Dein Eintrag wurde an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und direkt im Gästebuch veröffentlicht' : ''}. ` +
+            `Vielen Dank für deine lieben Worte! Dein Eintrag wurde an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und sicher für das Brautpaar im Gästebuch gespeichert' : ''}. ` +
             (emailResult.guestConfirmationSent
               ? `Du hast eine Bestätigung an ${trimmedEmail} erhalten.`
               : `Hinweis: Bestätigungs-E-Mail an ${trimmedEmail} konnte nicht zugestellt werden${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
@@ -125,7 +127,7 @@ export function GuestbookSection({
       } else {
         setFeedback({
           type: savedInDb ? 'warning' : 'error',
-          text: `${savedInDb ? 'Dein Eintrag wurde im Gästebuch veröffentlicht. ' : ''}${emailResult.errorText ?? 'E-Mail konnte gerade nicht gesendet werden.'}`,
+          text: `${savedInDb ? 'Dein Eintrag wurde sicher für das Brautpaar im Gästebuch gespeichert. ' : ''}${emailResult.errorText ?? 'E-Mail konnte gerade nicht gesendet werden.'}`,
         });
       }
     } catch (err) {
@@ -174,14 +176,14 @@ export function GuestbookSection({
             >
               {!user && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 text-xs text-zinc-500">
-                  <span>Ohne Anmeldung möglich · Sofort sichtbar</span>
+                  <span>Ohne Anmeldung möglich · Nur für das Brautpaar sichtbar</span>
                   <button
                     type="button"
                     onClick={() => void onSignIn()}
                     className="inline-flex items-center gap-1 text-[#244033] underline underline-offset-4 hover:text-[#1a3026] whitespace-nowrap"
                   >
                     <LogIn className="w-3 h-3" />
-                    <span>Optional mit Google anmelden</span>
+                    <span>Brautpaar-Anmeldung</span>
                   </button>
                 </div>
               )}
@@ -301,9 +303,47 @@ export function GuestbookSection({
             </form>
           </div>
 
-          {/* Right Entries Column */}
+          {/* Right Entries Column — Strictly Visible to Couple (Admin) */}
           <div className="lg:col-span-7">
-            {loading ? (
+            {!user ? (
+              <div className="py-12 px-8 border border-zinc-200 bg-[#FAFAF8] space-y-4">
+                <div className="flex items-center gap-2 text-xs text-zinc-500 tracking-wide">
+                  <Lock className="w-3.5 h-3.5 text-[#244033]" />
+                  <span>Geschützte Ansicht · Nur für das Brautpaar</span>
+                </div>
+                <p className="font-serif text-2xl text-zinc-900">
+                  Gästebuch-Einträge nur mit Brautpaar-Anmeldung einsehbar
+                </p>
+                <p className="text-sm text-zinc-600 leading-relaxed max-w-xl">
+                  Eure Glückwünsche könnt ihr links ganz ohne Anmeldung abschicken. Alle Einträge
+                  bleiben privat und sind ausschließlich mit dem Brautpaar-Konto sichtbar.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void onSignIn()}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 border border-[#244033] bg-white text-[#244033] text-xs font-medium hover:bg-[#244033] hover:text-white transition-colors whitespace-nowrap shrink-0"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Als Brautpaar anmelden</span>
+                </button>
+              </div>
+            ) : !isAdmin ? (
+              <div className="py-12 px-8 border border-zinc-200 bg-[#FAFAF8] space-y-3">
+                <div className="flex items-center gap-2 text-xs text-zinc-500 tracking-wide">
+                  <Lock className="w-3.5 h-3.5 text-[#244033]" />
+                  <span>Zugriff nur für das Brautpaar</span>
+                </div>
+                <p className="font-serif text-2xl text-zinc-900">
+                  Gästebuch-Einträge nur mit Brautpaar-Anmeldung einsehbar
+                </p>
+                <p className="text-sm text-zinc-600 leading-relaxed max-w-xl">
+                  Du bist aktuell als <span className="font-medium text-zinc-900">{user.email}</span>{' '}
+                  angemeldet. Einen neuen Glückwunsch kannst du links jederzeit abschicken — die
+                  gesammelten Einträge sind aus Datenschutzgründen ausschließlich für das
+                  Brautpaar-Konto freigeschaltet.
+                </p>
+              </div>
+            ) : loading ? (
               <div className="py-12 border-t border-b border-zinc-200 text-sm text-zinc-500 text-center">
                 Gästebuch-Einträge werden geladen…
               </div>
