@@ -9,7 +9,7 @@ interface PasswordGateProps {
   onUnlock: () => void;
 }
 
-const INVITE_PASSWORD = 'flow';
+const INVITE_PASSWORD = 'tmwedding';
 
 export function PasswordGate({ coupleNames, onUnlock }: PasswordGateProps) {
   const { copy } = useLanguage();

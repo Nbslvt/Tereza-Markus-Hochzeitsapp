@@ -90,7 +90,7 @@ function sanitizeRemoteConfig(remote: WeddingConfig): {
   };
 }
 
-const BROWSER_UNLOCK_STORAGE_KEY = 'tm_wedding_browser_unlocked_v1';
+const UNLOCK_STORAGE_KEY = 'tm_wedding_unlocked_v2';
 
 function checkInitialAccess(): boolean {
   if (typeof window === 'undefined') return true;
@@ -99,7 +99,7 @@ function checkInitialAccess(): boolean {
     (window.navigator as unknown as { standalone?: boolean }).standalone === true;
   if (isStandalone) return true;
   try {
-    return window.sessionStorage.getItem(BROWSER_UNLOCK_STORAGE_KEY) === 'true';
+    return window.localStorage.getItem(UNLOCK_STORAGE_KEY) === 'true';
   } catch {
     return false;
   }
@@ -450,7 +450,7 @@ function WeddingAppContent() {
 
   const handleUnlock = () => {
     try {
-      window.sessionStorage.setItem(BROWSER_UNLOCK_STORAGE_KEY, 'true');
+      window.localStorage.setItem(UNLOCK_STORAGE_KEY, 'true');
     } catch {
       // Ignore storage failures in strict private browsing
     }
