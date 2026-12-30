@@ -208,7 +208,7 @@ export const DEFAULT_WEDDING_CONFIG: WeddingConfig = {
   dressCode: 'Festlich Sommerlich · Leichte Naturtöne & Alpine Eleganz',
   storyTitle: 'Von unseren ersten gemeinsamen Wegen bis in die FlowFarm Mairhof',
   storyText:
-    'Viele gemeinsame Abenteuer, Wanderungen in den Bergen und unzählige unvergessene Abende mit unseren Liebsten führen uns am 27. und 28. August 2027 nach Schluderns in die FlowFarm Mairhof. Hoch über dem Vinschgau, zwischen der historischen Stube, dem modernen Partyraum und der hofeigenen Kapelle auf der Kapellenwiese möchten wir mit euch gemeinsam Ja sagen und dieses Wochenende mit Blick auf den Ortler feiern.',
+    'Viele gemeinsame Abenteuer, Wanderungen in den Bergen, am Meer, in den Wüsten Arabiens oder in der Stadt der Liebe und unzählige unvergessene Abende mit unseren Liebsten führen uns am 27. und 28. August 2027 nach Schluderns in die FlowFarm Mairhof. Hoch über dem Vinschgau, zwischen der historischen Stube, dem modernen Partyraum und der hofeigenen Kapelle auf der Kapellenwiese möchten wir mit euch gemeinsam Ja sagen und dieses Wochenende mit Blick auf den Ortler feiern.',
   registryText:
     'Eure Anwesenheit auf dem Mairhof in Schluderns ist für Tereza & Markus das schönste Geschenk. Wer uns darüber hinaus eine Freude bereiten möchte, unterstützt unsere geplante Hochzeitsreise.',
 };
@@ -284,7 +284,7 @@ export const DEFAULT_SCHEDULE_ITEMS: ScheduleItem[] = [
     title: 'Trauung bei der hofeigenen Kapelle',
     location: 'Kapelle & Kapellenwiese',
     description:
-      'Die feierliche Zeremonie von Tereza & Markus vor der kleinen Kapelle auf der Blumenwiese mit Ringtausch und Musik.',
+      'Die feierliche Zeremonie von Tereza & Markus in der historischen Dreifaltigkeitskapelle des Weilers Gschneir mit Ringtausch und Musik.',
     sortOrder: 6,
     visibility: 'public',
   },

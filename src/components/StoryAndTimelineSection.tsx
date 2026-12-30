@@ -8,6 +8,8 @@ import {
   saveLamaRegistration,
   saveUserMassageRegistration,
 } from '../lib/firebase';
+import { useLanguage } from '../lib/i18n';
+import { getLocalizedConfigField, localizeScheduleItem } from '../lib/translations';
 import {
   COUPLE_IMAGES,
   FRIDAY_LABEL,
@@ -30,11 +32,11 @@ interface StoryAndTimelineSectionProps {
   onJumpTo: (id: string) => void;
 }
 
-const MASSAGE_WINDOWS: { id: MassageTimeWindow; label: string }[] = [
-  { id: '10:00-11:00', label: '10:00 – 11:00 Uhr' },
-  { id: '11:00-12:00', label: '11:00 – 12:00 Uhr' },
-  { id: '12:00-13:00', label: '12:00 – 13:00 Uhr' },
-  { id: 'flexibel', label: 'Zeitlich flexibel (10–13 Uhr)' },
+const MASSAGE_WINDOW_IDS: MassageTimeWindow[] = [
+  '10:00-11:00',
+  '11:00-12:00',
+  '12:00-13:00',
+  'flexibel',
 ];
 
 export function StoryAndTimelineSection({
@@ -46,6 +48,8 @@ export function StoryAndTimelineSection({
   onMassageChange,
   onJumpTo,
 }: StoryAndTimelineSectionProps) {
+  const { language, copy } = useLanguage();
+
   const [massageModalOpen, setMassageModalOpen] = useState(false);
   const [guestName, setGuestName] = useState(user?.displayName || '');
   const [guestEmail, setGuestEmail] = useState(user?.email || '');
@@ -105,7 +109,8 @@ export function StoryAndTimelineSection({
 
   const groupedSchedule = useMemo(() => {
     const groups: { dayLabel: string; items: ScheduleItem[] }[] = [];
-    schedule.forEach((item) => {
+    schedule.forEach((rawItem) => {
+      const item = localizeScheduleItem(rawItem, language, copy);
       const label =
         item.day ||
         (item.id.includes('freitag') ? FRIDAY_LABEL : SATURDAY_LABEL);
@@ -117,7 +122,11 @@ export function StoryAndTimelineSection({
       }
     });
     return groups;
-  }, [schedule]);
+  }, [schedule, language, copy]);
+
+  const storyTitle = getLocalizedConfigField('storyTitle', config, language, copy);
+  const storyText = getLocalizedConfigField('storyText', config, language, copy);
+  const venueCity = getLocalizedConfigField('venueCity', config, language, copy);
 
   const handleMassageSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,7 +135,7 @@ export function StoryAndTimelineSection({
     if (!trimmedName || !trimmedEmail) {
       setMassageStatus({
         type: 'error',
-        text: 'Bitte gib deinen Namen und deine E-Mail-Adresse ein.',
+        text: copy.common.nameAndEmailRequired,
       });
       return;
     }
@@ -134,7 +143,7 @@ export function StoryAndTimelineSection({
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
       setMassageStatus({
         type: 'error',
-        text: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@beispiel.de).',
+        text: copy.common.invalidEmail,
       });
       return;
     }
@@ -177,21 +186,23 @@ export function StoryAndTimelineSection({
         setMassageStatus({
           type: emailResult.guestConfirmationSent ? 'success' : 'warning',
           text:
-            `Deine Massage-Voranmeldung wurde an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und in der App gespeichert' : ''}. ` +
+            `${copy.massageModal.savedEmailSent.replace('{email}', RSVP_NOTIFICATION_EMAIL)}${
+              savedInDb ? copy.massageModal.savedInAppSuffix : ''
+            }. ` +
             (emailResult.guestConfirmationSent
-              ? `Eine Bestätigung ging an ${trimmedEmail}.`
-              : `Bestätigungs-E-Mail an ${trimmedEmail} konnte nicht zugestellt werden${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
+              ? `${copy.massageModal.confirmSentPrefix} ${trimmedEmail}.`
+              : `${copy.massageModal.confirmFailedPrefix} ${trimmedEmail}${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
         });
       } else {
         setMassageStatus({
           type: savedInDb ? 'warning' : 'error',
-          text: `${savedInDb ? 'In der App gespeichert. ' : ''}${emailResult.errorText ?? 'E-Mail konnte nicht gesendet werden.'}`,
+          text: `${savedInDb ? copy.massageModal.savedOnlyPrefix : ''}${emailResult.errorText ?? copy.massageModal.saveErrorFallback}`,
         });
       }
     } catch (err) {
       setMassageStatus({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Anmeldung konnte nicht gespeichert werden.',
+        text: err instanceof Error ? err.message : copy.massageModal.saveErrorFallback,
       });
     } finally {
       setSavingMassage(false);
@@ -205,21 +216,21 @@ export function StoryAndTimelineSection({
     if (!trimmedName || !trimmedEmail) {
       setLamaStatus({
         type: 'error',
-        text: 'Bitte gib deinen Namen und deine E-Mail-Adresse ein.',
+        text: copy.common.nameAndEmailRequired,
       });
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
       setLamaStatus({
         type: 'error',
-        text: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@beispiel.de).',
+        text: copy.common.invalidEmail,
       });
       return;
     }
     if (lamaAdults + lamaChildren < 1) {
       setLamaStatus({
         type: 'error',
-        text: 'Bitte gib mindestens 1 Person (Erwachsene oder Kinder) an.',
+        text: copy.common.atLeastOnePerson,
       });
       return;
     }
@@ -255,22 +266,24 @@ export function StoryAndTimelineSection({
         setLamaStatus({
           type: emailResult.guestConfirmationSent ? 'success' : 'warning',
           text:
-            `Deine Anmeldung für den Lamaspaziergang wurde an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und in der Liste gespeichert' : ''}. ` +
+            `${copy.lamaModal.savedEmailSent.replace('{email}', RSVP_NOTIFICATION_EMAIL)}${
+              savedInDb ? copy.lamaModal.savedInAppSuffix : ''
+            }. ` +
             (emailResult.guestConfirmationSent
-              ? `Eine Bestätigung ging an ${trimmedEmail}.`
-              : `Bestätigungs-E-Mail an ${trimmedEmail} konnte nicht zugestellt werden${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
+              ? `${copy.lamaModal.confirmSentPrefix} ${trimmedEmail}.`
+              : `${copy.lamaModal.confirmFailedPrefix} ${trimmedEmail}${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
         });
         setLamaNotes('');
       } else {
         setLamaStatus({
           type: savedInDb ? 'warning' : 'error',
-          text: `${savedInDb ? 'In der App gespeichert. ' : ''}${emailResult.errorText ?? 'Anmeldung konnte gerade nicht per E-Mail gesendet werden.'}`,
+          text: `${savedInDb ? copy.lamaModal.savedOnlyPrefix : ''}${emailResult.errorText ?? copy.lamaModal.saveErrorFallback}`,
         });
       }
     } catch (err) {
       setLamaStatus({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Anmeldung fehlgeschlagen.',
+        text: err instanceof Error ? err.message : copy.lamaModal.saveErrorFallback,
       });
     } finally {
       setSavingLama(false);
@@ -286,12 +299,12 @@ export function StoryAndTimelineSection({
       onMassageChange(null);
       setMassageStatus({
         type: 'success',
-        text: 'Deine Massage-Anmeldung wurde storniert.',
+        text: copy.massageModal.canceledSuccess,
       });
     } catch (err) {
       setMassageStatus({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Stornierung fehlgeschlagen.',
+        text: err instanceof Error ? err.message : copy.massageModal.saveErrorFallback,
       });
     } finally {
       setSavingMassage(false);
@@ -304,63 +317,43 @@ export function StoryAndTimelineSection({
       <section id="geschichte" className="py-16 lg:py-24 border-b border-zinc-200 bg-white">
         <div className="max-w-[1200px] mx-auto px-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
-            <div className="lg:col-span-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-                <div>
-                  <div className="aspect-[3/4] overflow-hidden border border-zinc-200 bg-zinc-100">
-                    <ResilientImage
-                      src={COUPLE_IMAGES.couplePortrait}
-                      alt={`${config.coupleNames} — Gemeinsames Paarfoto am See`}
-                      className="w-full h-full object-cover object-top"
-                      fallbackTitle={config.coupleNames}
-                    />
-                  </div>
-                  <p className="mt-2.5 text-xs font-serif italic text-zinc-500">
-                    Fig. 1 — {config.coupleNames} am See
-                  </p>
-                </div>
-
-                <div className="sm:mt-6">
-                  <div className="aspect-[3/4] overflow-hidden border border-zinc-200 bg-zinc-100">
-                    <ResilientImage
-                      src={COUPLE_IMAGES.couplePortraitLaughing}
-                      alt={`${config.coupleNames} — Gemeinsam lachend`}
-                      className="w-full h-full object-cover object-[50%_38%]"
-                      fallbackTitle={config.coupleNames}
-                    />
-                  </div>
-                  <p className="mt-2.5 text-xs font-serif italic text-zinc-500">
-                    Fig. 1b — {config.coupleNames}
-                  </p>
-                </div>
+            <div className="lg:col-span-5">
+              <div className="aspect-[3/4] overflow-hidden border border-zinc-200 bg-zinc-100">
+                <ResilientImage
+                  src={COUPLE_IMAGES.couplePortrait}
+                  alt={`${config.coupleNames} — ${copy.story.portraitAlt}`}
+                  className="w-full h-full object-cover object-top"
+                  fallbackTitle={config.coupleNames}
+                />
               </div>
+              <p className="mt-3 text-xs font-serif italic text-zinc-500">
+                Fig. 1 — {config.coupleNames} {copy.story.fig1Suffix}
+              </p>
             </div>
 
-            <div className="lg:col-span-6">
-              <p className="text-xs text-zinc-500 tracking-wide mb-3">
-                Unsere Geschichte · Hochzeitswochenende
-              </p>
+            <div className="lg:col-span-7">
+              <p className="text-xs text-zinc-500 tracking-wide mb-3">{copy.story.eyebrow}</p>
               <h2 className="font-serif text-3xl lg:text-4xl font-medium text-zinc-900 leading-tight mb-6">
-                {config.storyTitle}
+                {storyTitle}
               </h2>
               <p className="text-base text-zinc-700 leading-[1.8] max-w-[65ch] first-letter:text-5xl first-letter:font-serif first-letter:font-semibold first-letter:float-left first-letter:mr-3 first-letter:mt-1 first-letter:text-[#244033]">
-                {config.storyText}
+                {storyText}
               </p>
 
               <div className="mt-10 pt-8 border-t border-zinc-200 grid grid-cols-1 sm:grid-cols-3 gap-6">
                 <div>
-                  <p className="text-xs text-zinc-500 mb-1">Hochzeitswochenende</p>
+                  <p className="text-xs text-zinc-500 mb-1">{copy.story.weekendLabel}</p>
                   <p className="font-serif text-xl text-zinc-900 tabular-nums">
-                    27. – 28. August 2027
+                    {copy.story.weekendValue}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-zinc-500 mb-1">Location</p>
+                  <p className="text-xs text-zinc-500 mb-1">{copy.story.locationLabel}</p>
                   <p className="font-serif text-xl text-zinc-900">{config.venueName}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-zinc-500 mb-1">Region</p>
-                  <p className="font-serif text-xl text-zinc-900">{config.venueCity}</p>
+                  <p className="text-xs text-zinc-500 mb-1">{copy.story.regionLabel}</p>
+                  <p className="font-serif text-xl text-zinc-900">{venueCity}</p>
                 </div>
               </div>
             </div>
@@ -373,10 +366,10 @@ export function StoryAndTimelineSection({
         <div className="max-w-[1200px] mx-auto px-6">
           <div className="max-w-2xl mb-12">
             <p className="text-xs text-zinc-500 tracking-wide mb-3">
-              Freitag &amp; Samstag · {config.venueName}
+              {copy.story.scheduleEyebrow} · {config.venueName}
             </p>
             <h2 className="font-serif text-3xl lg:text-4xl font-medium text-zinc-900 leading-tight">
-              Unser Wochenend-Programm im Überblick
+              {copy.story.scheduleTitle}
             </h2>
           </div>
 
@@ -393,10 +386,10 @@ export function StoryAndTimelineSection({
                       const isLamaItem =
                         item.id.includes('lama') || /lama/i.test(item.title);
                       const isMassageItem =
-                        item.id.includes('massage') || /massage/i.test(item.title);
+                        item.id.includes('massage') || /massage|masáž|massagg/i.test(item.title);
                       const isMusicItem =
                         item.id.includes('musik') ||
-                        /musik|wunschlied|party/i.test(item.title);
+                        /musik|wunschlied|party|hudb|music|musica/i.test(item.title);
 
                       return (
                         <div
@@ -431,7 +424,7 @@ export function StoryAndTimelineSection({
                                   className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors whitespace-nowrap shrink-0"
                                 >
                                   <Mail className="w-3.5 h-3.5" />
-                                  <span>Für Lamaspaziergang anmelden</span>
+                                  <span>{copy.story.lamaCta}</span>
                                 </button>
                               </div>
                             )}
@@ -449,16 +442,18 @@ export function StoryAndTimelineSection({
                                   <Sparkles className="w-3.5 h-3.5" />
                                   <span>
                                     {massageRegistration
-                                      ? 'Massage-Anmeldung bearbeiten'
-                                      : 'Für Massage anmelden'}
+                                      ? copy.story.massageCtaEdit
+                                      : copy.story.massageCtaNew}
                                   </span>
                                 </button>
                                 {massageRegistration && (
                                   <span className="inline-flex items-center gap-1.5 text-xs text-[#244033] font-medium tabular-nums">
                                     <CheckCircle2 className="w-3.5 h-3.5" />
                                     <span>
-                                      Angemeldet ({massageRegistration.personCount}{' '}
-                                      {massageRegistration.personCount === 1 ? 'Person' : 'Personen'}
+                                      {copy.story.registeredPrefix} ({massageRegistration.personCount}{' '}
+                                      {massageRegistration.personCount === 1
+                                        ? copy.common.person
+                                        : copy.common.persons}
                                       )
                                     </span>
                                   </span>
@@ -474,11 +469,11 @@ export function StoryAndTimelineSection({
                                     e.preventDefault();
                                     onJumpTo('musikwuensche');
                                   }}
-                                  className="inline-flex items-center gap-2 px-4 py-2.5 border border-[#244033] bg-white text-[#244033] text-xs font-medium hover:bg-[#244033] hover:text-white transition-colors whitespace-nowrap shrink-0"
+                                  className="inline-flex items-center gap-2 text-xs font-medium text-[#244033] hover:text-[#1a3026] underline underline-offset-4"
                                 >
                                   <Music className="w-3.5 h-3.5" />
-                                  <span>Wunschlieder vorab schicken</span>
-                                  <ArrowRight className="w-3.5 h-3.5" />
+                                  <span>{copy.story.musicCta}</span>
+                                  <ArrowRight className="w-3 h-3" />
                                 </a>
                               </div>
                             )}
@@ -497,14 +492,13 @@ export function StoryAndTimelineSection({
                 <div className="aspect-[4/3] overflow-hidden border border-zinc-200 bg-zinc-100">
                   <ResilientImage
                     src={COUPLE_IMAGES.stube}
-                    alt="Historische Stube von 1530 auf der FlowFarm Mairhof für das Kennenlern-Abendessen am Freitag"
+                    alt={copy.story.fig2Alt}
                     className="w-full h-full object-cover"
-                    fallbackTitle="Historische Stube · Freitag"
+                    fallbackTitle={copy.story.fig2Fallback}
                   />
                 </div>
                 <p className="mt-2.5 text-xs font-serif italic text-zinc-500">
-                  Fig. 2 — Die historische Stube von 1530 für unser Kennenlern-Abendessen am
-                  Freitagabend
+                  {copy.story.fig2Caption}
                 </p>
               </div>
 
@@ -512,14 +506,13 @@ export function StoryAndTimelineSection({
                 <div className="aspect-[4/3] overflow-hidden border border-zinc-200 bg-zinc-100">
                   <ResilientImage
                     src={COUPLE_IMAGES.kapelleInterior}
-                    alt="Blick in die festlich mit Rosen geschmückte hofeigene Kapelle der FlowFarm Mairhof"
+                    alt={copy.story.fig3Alt}
                     className="w-full h-full object-cover"
-                    fallbackTitle="Kapelle · FlowFarm Mairhof"
+                    fallbackTitle={copy.story.fig3Fallback}
                   />
                 </div>
                 <p className="mt-2.5 text-xs font-serif italic text-zinc-500">
-                  Fig. 3 — Die hofeigene Kapelle auf dem Mairhof, bereit für unsere Trauung am
-                  Samstag
+                  {copy.story.fig3Caption}
                 </p>
               </div>
 
@@ -527,14 +520,13 @@ export function StoryAndTimelineSection({
                 <div className="aspect-[4/3] overflow-hidden border border-zinc-200 bg-zinc-100">
                   <ResilientImage
                     src={COUPLE_IMAGES.wintergartenDinner}
-                    alt="Der lichtdurchflutete Partyraum der FlowFarm Mairhof mit Panoramablick über den Vinschgau"
+                    alt={copy.story.fig4Alt}
                     className="w-full h-full object-cover"
-                    fallbackTitle="Partyraum · FlowFarm Mairhof"
+                    fallbackTitle={copy.story.fig4Fallback}
                   />
                 </div>
                 <p className="mt-2.5 text-xs font-serif italic text-zinc-500">
-                  Fig. 4 — Der Partyraum für unsere Partynacht (und als
-                  Schlechtwetter-Alternative) mit Blick über den Vinschgau
+                  {copy.story.fig4Caption}
                 </p>
               </div>
             </div>
@@ -558,39 +550,32 @@ export function StoryAndTimelineSection({
             <button
               type="button"
               onClick={() => setMassageModalOpen(false)}
-              aria-label="Fenster schließen"
+              aria-label={copy.common.closeWindow}
               className="absolute top-5 right-5 p-2 border border-zinc-200 text-zinc-600 hover:text-zinc-900"
             >
               <X className="w-4 h-4" />
             </button>
 
-            <p className="text-xs text-zinc-500 mb-1.5">
-              Samstag, 28.08.2027 · 10:00 – 13:00 Uhr · Bis spätestens 31. Juli 2027
-            </p>
+            <p className="text-xs text-zinc-500 mb-1.5">{copy.massageModal.eyebrow}</p>
             <h3
               id="massage-modal-title"
               className="font-serif text-2xl font-medium text-zinc-900 mb-2"
             >
-              Massage-Voranmeldung
+              {copy.massageModal.title}
             </h3>
-            <p className="text-sm text-zinc-600 leading-relaxed mb-6">
-              Parallel zum Lamaspaziergang planen wir ein Massage-Angebot auf dem Mairhof. Es steht
-              auch Gästen ohne Übernachtung offen. Bitte meldet euch bis spätestens 31. Juli 2027
-              an — es findet statt, sobald sich genügend Personen vormerken, und wir geben euch
-              rechtzeitig Bescheid!
-            </p>
+            <p className="text-sm text-zinc-600 leading-relaxed mb-6">{copy.massageModal.intro}</p>
 
             <form onSubmit={handleMassageSubmit} noValidate className="space-y-4">
               {!user && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 text-xs text-zinc-500">
-                  <span>Ohne Anmeldung möglich · Bestätigung per E-Mail</span>
+                  <span>{copy.massageModal.noLoginNote}</span>
                   <button
                     type="button"
                     onClick={() => void onSignIn()}
                     className="inline-flex items-center gap-1 text-[#244033] underline underline-offset-4 hover:text-[#1a3026] whitespace-nowrap"
                   >
                     <LogIn className="w-3 h-3" />
-                    <span>Optional mit Google</span>
+                    <span>{copy.common.optionalGoogle}</span>
                   </button>
                 </div>
               )}
@@ -616,7 +601,7 @@ export function StoryAndTimelineSection({
                     htmlFor="massage-name"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    Dein Name *
+                    {copy.massageModal.nameLabel}
                   </label>
                   <input
                     id="massage-name"
@@ -625,7 +610,7 @@ export function StoryAndTimelineSection({
                     maxLength={VALIDATION_LIMITS.guestNameMax}
                     value={guestName}
                     onChange={(e) => setGuestName(e.target.value)}
-                    placeholder="Vor- und Nachname"
+                    placeholder={copy.common.namePlaceholder}
                     className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
@@ -635,7 +620,7 @@ export function StoryAndTimelineSection({
                     htmlFor="massage-email"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    E-Mail für Bestätigung *
+                    {copy.common.emailConfirmLabel}
                   </label>
                   <input
                     id="massage-email"
@@ -644,7 +629,7 @@ export function StoryAndTimelineSection({
                     maxLength={VALIDATION_LIMITS.emailMax}
                     value={guestEmail}
                     onChange={(e) => setGuestEmail(e.target.value)}
-                    placeholder="name@beispiel.de"
+                    placeholder={copy.common.emailPlaceholder}
                     className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
@@ -656,7 +641,7 @@ export function StoryAndTimelineSection({
                     htmlFor="massage-count"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    Personenanzahl
+                    {copy.massageModal.personCountLabel}
                   </label>
                   <select
                     id="massage-count"
@@ -666,7 +651,7 @@ export function StoryAndTimelineSection({
                   >
                     {[1, 2, 3, 4].map((n) => (
                       <option key={n} value={n}>
-                        {n} {n === 1 ? 'Person' : 'Personen'}
+                        {n} {n === 1 ? copy.common.person : copy.common.persons}
                       </option>
                     ))}
                   </select>
@@ -677,7 +662,7 @@ export function StoryAndTimelineSection({
                     htmlFor="massage-window"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    Wunschzeitfenster
+                    {copy.massageModal.windowLabel}
                   </label>
                   <select
                     id="massage-window"
@@ -685,9 +670,9 @@ export function StoryAndTimelineSection({
                     onChange={(e) => setPreferredWindow(e.target.value as MassageTimeWindow)}
                     className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                   >
-                    {MASSAGE_WINDOWS.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.label}
+                    {MASSAGE_WINDOW_IDS.map((id) => (
+                      <option key={id} value={id}>
+                        {copy.massageModal.windows[id]}
                       </option>
                     ))}
                   </select>
@@ -699,7 +684,7 @@ export function StoryAndTimelineSection({
                   htmlFor="massage-notes"
                   className="block text-xs font-medium text-zinc-700 mb-1"
                 >
-                  Hinweis / Wunsch (optional)
+                  {copy.massageModal.notesLabel}
                 </label>
                 <input
                   id="massage-notes"
@@ -707,7 +692,7 @@ export function StoryAndTimelineSection({
                   maxLength={VALIDATION_LIMITS.massageNotesMax}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="z. B. Nacken/Rücken oder Name der zweiten Person"
+                  placeholder={copy.massageModal.notesPlaceholder}
                   className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                 />
               </div>
@@ -720,15 +705,13 @@ export function StoryAndTimelineSection({
                     className="px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
                   >
                     {savingMassage
-                      ? 'Wird gesendet…'
+                      ? copy.common.sending
                       : massageRegistration
-                        ? 'Voranmeldung aktualisieren'
-                        : 'Verbindlich vormerken'}
+                        ? copy.massageModal.submitUpdate
+                        : copy.massageModal.submitNew}
                   </button>
                   {savingMassage && (
-                    <span className="text-xs text-zinc-500">
-                      E-Mails werden versendet, bitte kurz warten…
-                    </span>
+                    <span className="text-xs text-zinc-500">{copy.common.emailsSendingWait}</span>
                   )}
                 </div>
 
@@ -740,7 +723,7 @@ export function StoryAndTimelineSection({
                     className="inline-flex items-center gap-1.5 text-xs text-zinc-600 hover:text-red-700 whitespace-nowrap"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>Vormerkung stornieren</span>
+                    <span>{copy.massageModal.cancelCta}</span>
                   </button>
                 )}
               </div>
@@ -765,26 +748,20 @@ export function StoryAndTimelineSection({
             <button
               type="button"
               onClick={() => setLamaModalOpen(false)}
-              aria-label="Fenster schließen"
+              aria-label={copy.common.closeWindow}
               className="absolute top-5 right-5 p-2 border border-zinc-200 text-zinc-600 hover:text-zinc-900"
             >
               <X className="w-4 h-4" />
             </button>
 
-            <p className="text-xs text-zinc-500 mb-1.5">
-              Samstag, 28.08.2027 · 10:00 – 11:30 Uhr
-            </p>
+            <p className="text-xs text-zinc-500 mb-1.5">{copy.lamaModal.eyebrow}</p>
             <h3
               id="lama-modal-title"
               className="font-serif text-2xl font-medium text-zinc-900 mb-2"
             >
-              Lamaspaziergang-Anmeldung
+              {copy.lamaModal.title}
             </h3>
-            <p className="text-sm text-zinc-600 leading-relaxed mb-6">
-              Meldet euch kurz ohne Anmeldung für unseren gemeinsamen Spaziergang mit den Lamas an —
-              er steht auch Gästen ohne Übernachtung offen. Ihr bekommt sofort eine Bestätigung per
-              E-Mail.
-            </p>
+            <p className="text-sm text-zinc-600 leading-relaxed mb-6">{copy.lamaModal.intro}</p>
 
             <form onSubmit={handleLamaSubmit} noValidate className="space-y-4">
               {lamaStatus && (
@@ -808,7 +785,7 @@ export function StoryAndTimelineSection({
                     htmlFor="lama-name"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    Dein Name *
+                    {copy.massageModal.nameLabel}
                   </label>
                   <input
                     id="lama-name"
@@ -817,7 +794,7 @@ export function StoryAndTimelineSection({
                     maxLength={VALIDATION_LIMITS.guestNameMax}
                     value={lamaName}
                     onChange={(e) => setLamaName(e.target.value)}
-                    placeholder="Vor- und Nachname"
+                    placeholder={copy.common.namePlaceholder}
                     className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
@@ -827,7 +804,7 @@ export function StoryAndTimelineSection({
                     htmlFor="lama-email"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    E-Mail für Bestätigung *
+                    {copy.common.emailConfirmLabel}
                   </label>
                   <input
                     id="lama-email"
@@ -836,7 +813,7 @@ export function StoryAndTimelineSection({
                     maxLength={VALIDATION_LIMITS.emailMax}
                     value={lamaEmail}
                     onChange={(e) => setLamaEmail(e.target.value)}
-                    placeholder="name@beispiel.de"
+                    placeholder={copy.common.emailPlaceholder}
                     className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
@@ -848,7 +825,7 @@ export function StoryAndTimelineSection({
                     htmlFor="lama-adults"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    Anzahl Erwachsene
+                    {copy.lamaModal.adultsLabel}
                   </label>
                   <select
                     id="lama-adults"
@@ -858,7 +835,7 @@ export function StoryAndTimelineSection({
                   >
                     {[0, 1, 2, 3, 4].map((n) => (
                       <option key={n} value={n}>
-                        {n} {n === 1 ? 'Erwachsener' : 'Erwachsene'}
+                        {n} {n === 1 ? copy.common.adult : copy.common.adults}
                       </option>
                     ))}
                   </select>
@@ -869,7 +846,7 @@ export function StoryAndTimelineSection({
                     htmlFor="lama-children"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    Anzahl Kinder
+                    {copy.lamaModal.childrenLabel}
                   </label>
                   <select
                     id="lama-children"
@@ -879,7 +856,7 @@ export function StoryAndTimelineSection({
                   >
                     {[0, 1, 2, 3, 4].map((n) => (
                       <option key={n} value={n}>
-                        {n} {n === 1 ? 'Kind' : 'Kinder'}
+                        {n} {n === 1 ? copy.common.child : copy.common.children}
                       </option>
                     ))}
                   </select>
@@ -891,7 +868,7 @@ export function StoryAndTimelineSection({
                   htmlFor="lama-notes"
                   className="block text-xs font-medium text-zinc-700 mb-1"
                 >
-                  Hinweis (optional)
+                  {copy.lamaModal.notesLabel}
                 </label>
                 <input
                   id="lama-notes"
@@ -899,7 +876,7 @@ export function StoryAndTimelineSection({
                   maxLength={VALIDATION_LIMITS.massageNotesMax}
                   value={lamaNotes}
                   onChange={(e) => setLamaNotes(e.target.value)}
-                  placeholder="z. B. Alter der Kinder oder Kinderwagen"
+                  placeholder={copy.lamaModal.notesPlaceholder}
                   className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                 />
               </div>
@@ -910,12 +887,10 @@ export function StoryAndTimelineSection({
                   disabled={savingLama}
                   className="px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
                 >
-                  {savingLama ? 'Wird gesendet…' : 'Für Lamaspaziergang anmelden'}
+                  {savingLama ? copy.common.sending : copy.lamaModal.submitCta}
                 </button>
                 {savingLama && (
-                  <span className="text-xs text-zinc-500">
-                    E-Mails werden versendet, bitte kurz warten…
-                  </span>
+                  <span className="text-xs text-zinc-500">{copy.common.emailsSendingWait}</span>
                 )}
               </div>
             </form>

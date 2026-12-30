@@ -1,5 +1,7 @@
 import { Menu, X } from 'lucide-react';
 import { useState } from 'react';
+import { useLanguage } from '../lib/i18n';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import { PWAInstallButton } from './PWAInstallBanner';
 
 interface HeaderProps {
@@ -9,6 +11,7 @@ interface HeaderProps {
 }
 
 export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps) {
+  const { copy } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleNavClick = (mode: 'guest' | 'planner', targetId?: string) => {
@@ -18,7 +21,7 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
 
   return (
     <header className="sticky top-0 z-40 bg-[#FAFAF8]/95 backdrop-blur-sm border-b border-zinc-200">
-      <div className="max-w-[1200px] mx-auto px-6 h-[68px] flex items-center justify-between gap-8">
+      <div className="max-w-[1200px] mx-auto px-6 h-[68px] flex items-center justify-between gap-4 lg:gap-6">
         {/* Zone 1: Single text element wordmark */}
         <a
           href="#top"
@@ -26,15 +29,15 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
             e.preventDefault();
             handleNavClick('guest', 'top');
           }}
-          className="font-serif text-2xl font-medium tracking-tight text-zinc-900 whitespace-nowrap shrink-0"
+          className="font-serif text-xl sm:text-2xl font-medium tracking-tight text-zinc-900 whitespace-nowrap shrink-0"
         >
           {coupleNames}
         </a>
 
         {/* Zone 2: 5 concise single-line navigation links */}
         <nav
-          aria-label="Hauptnavigation"
-          className="hidden md:flex items-center gap-7 text-sm text-zinc-600"
+          aria-label={copy.header.navAria}
+          className="hidden lg:flex items-center gap-6 text-sm text-zinc-600"
         >
           <a
             href="#geschichte"
@@ -44,7 +47,7 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
             }}
             className="hover:text-zinc-900 underline-offset-4 hover:underline transition-colors whitespace-nowrap shrink-0"
           >
-            Einladung
+            {copy.header.invitation}
           </a>
           <a
             href="#tagesablauf"
@@ -54,7 +57,7 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
             }}
             className="hover:text-zinc-900 underline-offset-4 hover:underline transition-colors whitespace-nowrap shrink-0"
           >
-            Tagesablauf
+            {copy.header.schedule}
           </a>
           <a
             href="#location"
@@ -64,7 +67,7 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
             }}
             className="hover:text-zinc-900 underline-offset-4 hover:underline transition-colors whitespace-nowrap shrink-0"
           >
-            Location
+            {copy.header.location}
           </a>
           <a
             href="#fotos"
@@ -74,7 +77,7 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
             }}
             className="hover:text-zinc-900 underline-offset-4 hover:underline transition-colors whitespace-nowrap shrink-0"
           >
-            Fotos
+            {copy.header.photos}
           </a>
           <button
             type="button"
@@ -85,25 +88,28 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
                 : 'text-zinc-600 hover:text-zinc-900'
             }`}
           >
-            Brautpaar
+            {copy.header.couple}
           </button>
         </nav>
 
-        {/* Zone 3: 1 primary CTA */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Zone 3: Language switcher + 1 primary CTA */}
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="hidden sm:block">
+            <LanguageSwitcher variant="header" />
+          </div>
           <button
             type="button"
             onClick={() => handleNavClick('guest', 'rsvp')}
-            className="hidden sm:inline-flex items-center justify-center px-5 py-2.5 bg-[#244033] text-white text-xs font-medium tracking-wide hover:bg-[#1a3026] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244033]"
+            className="hidden sm:inline-flex items-center justify-center px-4 py-2.5 bg-[#244033] text-white text-xs font-medium tracking-wide hover:bg-[#1a3026] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244033]"
           >
-            Jetzt zusagen
+            {copy.header.rsvpNow}
           </button>
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label={mobileOpen ? 'Menü schließen' : 'Menü öffnen'}
+            aria-label={mobileOpen ? copy.header.closeMenu : copy.header.openMenu}
             aria-expanded={mobileOpen}
-            className="md:hidden inline-flex items-center justify-center w-11 h-11 border border-zinc-200 text-zinc-800 hover:bg-zinc-100 transition-colors"
+            className="lg:hidden inline-flex items-center justify-center w-11 h-11 border border-zinc-200 text-zinc-800 hover:bg-zinc-100 transition-colors"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -112,7 +118,10 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
 
       {/* Mobile navigation drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-zinc-200 bg-[#FAFAF8] px-6 py-4 space-y-1">
+        <div className="lg:hidden border-t border-zinc-200 bg-[#FAFAF8] px-6 py-4 space-y-1">
+          <div className="pb-3 border-b border-zinc-100">
+            <LanguageSwitcher variant="mobile" />
+          </div>
           <a
             href="#geschichte"
             onClick={(e) => {
@@ -121,7 +130,7 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
             }}
             className="block py-2.5 text-sm text-zinc-800 border-b border-zinc-100"
           >
-            Einladung
+            {copy.header.invitation}
           </a>
           <a
             href="#tagesablauf"
@@ -131,7 +140,7 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
             }}
             className="block py-2.5 text-sm text-zinc-800 border-b border-zinc-100"
           >
-            Tagesablauf
+            {copy.header.schedule}
           </a>
           <a
             href="#location"
@@ -141,7 +150,7 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
             }}
             className="block py-2.5 text-sm text-zinc-800 border-b border-zinc-100"
           >
-            Location
+            {copy.header.location}
           </a>
           <a
             href="#fotos"
@@ -151,7 +160,7 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
             }}
             className="block py-2.5 text-sm text-zinc-800 border-b border-zinc-100"
           >
-            Fotos &amp; Upload
+            {copy.header.photosUpload}
           </a>
           <a
             href="#musikwuensche"
@@ -161,7 +170,7 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
             }}
             className="block py-2.5 text-sm text-zinc-800 border-b border-zinc-100"
           >
-            Musikwünsche
+            {copy.header.musicWishes}
           </a>
           <a
             href="#gaestebuch"
@@ -171,14 +180,14 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
             }}
             className="block py-2.5 text-sm text-zinc-800 border-b border-zinc-100"
           >
-            Gästebuch
+            {copy.header.guestbook}
           </a>
           <button
             type="button"
             onClick={() => handleNavClick('planner')}
             className="w-full text-left py-2.5 text-sm text-zinc-800 border-b border-zinc-100"
           >
-            Brautpaar-Bereich
+            {copy.header.coupleArea}
           </button>
           <div className="pt-3 space-y-2">
             <button
@@ -186,7 +195,7 @@ export function Header({ coupleNames, activeSection, onSelectMode }: HeaderProps
               onClick={() => handleNavClick('guest', 'rsvp')}
               className="w-full py-3 bg-[#244033] text-white text-sm font-medium text-center"
             >
-              Jetzt zusagen
+              {copy.header.rsvpNow}
             </button>
             <PWAInstallButton variant="mobile" />
           </div>

@@ -31,6 +31,8 @@ import {
   signInWithGoogle,
   signOutUser,
 } from './lib/firebase';
+import { LanguageProvider, useLanguage } from './lib/i18n';
+import { getLocalizedConfigField } from './lib/translations';
 import {
   DEFAULT_SCHEDULE_ITEMS,
   DEFAULT_WEDDING_CONFIG,
@@ -75,10 +77,12 @@ function sanitizeRemoteConfig(remote: WeddingConfig): {
         /wintergarten/gi,
         'Partyraum',
       ),
-      storyText: pick(remote.storyText, DEFAULT_WEDDING_CONFIG.storyText).replace(
-        /wintergarten/gi,
-        'Partyraum',
-      ),
+      storyText: pick(remote.storyText, DEFAULT_WEDDING_CONFIG.storyText)
+        .replace(/wintergarten/gi, 'Partyraum')
+        .replace(
+          'Viele gemeinsame Abenteuer, Wanderungen in den Bergen und unzählige unvergessene Abende',
+          'Viele gemeinsame Abenteuer, Wanderungen in den Bergen, am Meer, in den Wüsten Arabiens oder in der Stadt der Liebe und unzählige unvergessene Abende',
+        ),
       registryText: pick(remote.registryText, DEFAULT_WEDDING_CONFIG.registryText)
         .replace(/wintergarten/gi, 'Partyraum')
         .replace(/\s*[—–-]\s*eine kleine Wunschbox steht am Abend im (?:Partyraum|Wintergarten) bereit\.?/gi, '.'),
@@ -102,6 +106,7 @@ function checkInitialAccess(): boolean {
 }
 
 function WeddingAppContent() {
+  const { language, copy } = useLanguage();
   const [hasAccess, setHasAccess] = useState<boolean>(() => checkInitialAccess());
   const [activeSection, setActiveSection] = useState<'guest' | 'planner'>('guest');
   const [user, setUser] = useState<User | null>(null);
@@ -275,7 +280,11 @@ function WeddingAppContent() {
               .replace(/,\s*feine Südtiroler Häppchen/gi, '')
               .replace(/feine Südtiroler Häppchen,\s*/gi, '')
               .replace(/feine Südtiroler Häppchen/gi, '')
-              .replace(/Sommermenü/gi, 'Essen'),
+              .replace(/Sommermenü/gi, 'Essen')
+              .replace(
+                'Die feierliche Zeremonie von Tereza & Markus vor der kleinen Kapelle auf der Blumenwiese mit Ringtausch und Musik.',
+                'Die feierliche Zeremonie von Tereza & Markus in der historischen Dreifaltigkeitskapelle des Weilers Gschneir mit Ringtausch und Musik.',
+              ),
           }));
           setSchedule(normalizedSchedule);
         }
@@ -553,7 +562,7 @@ function WeddingAppContent() {
             <span aria-hidden="true">·</span>
             <span>{config.venueName}</span>
             <span aria-hidden="true">·</span>
-            <span>{config.venueCity}</span>
+            <span>{getLocalizedConfigField('venueCity', config, language, copy)}</span>
           </div>
           <div className="flex flex-wrap items-center gap-6">
             <a
@@ -564,7 +573,7 @@ function WeddingAppContent() {
               }}
               className="hover:text-zinc-900 transition-colors"
             >
-              Fotos
+              {copy.footer.photos}
             </a>
             <a
               href="#musikwuensche"
@@ -574,7 +583,7 @@ function WeddingAppContent() {
               }}
               className="hover:text-zinc-900 transition-colors"
             >
-              Musikwünsche
+              {copy.footer.musicWishes}
             </a>
             <a
               href="#gaestebuch"
@@ -584,7 +593,7 @@ function WeddingAppContent() {
               }}
               className="hover:text-zinc-900 transition-colors"
             >
-              Gästebuch
+              {copy.footer.guestbook}
             </a>
             <a
               href="#rsvp"
@@ -594,7 +603,7 @@ function WeddingAppContent() {
               }}
               className="hover:text-zinc-900 transition-colors"
             >
-              Rückmeldung
+              {copy.footer.rsvp}
             </a>
             <a
               href="#handy-app"
@@ -604,14 +613,14 @@ function WeddingAppContent() {
               }}
               className="hover:text-zinc-900 transition-colors"
             >
-              Handy-App
+              {copy.footer.mobileApp}
             </a>
             <button
               type="button"
               onClick={() => handleSelectMode('planner')}
               className="hover:text-zinc-900 transition-colors"
             >
-              Brautpaar-Bereich
+              {copy.footer.coupleArea}
             </button>
           </div>
         </div>
@@ -623,7 +632,9 @@ function WeddingAppContent() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <WeddingAppContent />
+      <LanguageProvider>
+        <WeddingAppContent />
+      </LanguageProvider>
     </ErrorBoundary>
   );
 }

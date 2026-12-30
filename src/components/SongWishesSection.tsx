@@ -3,6 +3,7 @@ import { Check, Copy, LogIn, Mail, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { sendWeddingFormEmail } from '../lib/emailService';
 import { createSongWish, RSVP_NOTIFICATION_EMAIL } from '../lib/firebase';
+import { useLanguage } from '../lib/i18n';
 import { type SongWish, VALIDATION_LIMITS, type WeddingConfig } from '../types/wedding';
 
 interface SongWishesSectionProps {
@@ -24,6 +25,7 @@ export function SongWishesSection({
   onWishesChange,
   onOpenPlanner,
 }: SongWishesSectionProps) {
+  const { copy } = useLanguage();
   const [guestName, setGuestName] = useState(user?.displayName || '');
   const [guestEmail, setGuestEmail] = useState(user?.email || '');
   const [artist, setArtist] = useState('');
@@ -71,7 +73,7 @@ export function SongWishesSection({
     if (!trimmedName || !trimmedEmail || !trimmedArtist || !trimmedTitle) {
       setFeedback({
         type: 'error',
-        text: 'Bitte fülle Name, E-Mail, Interpret und Songtitel aus.',
+        text: copy.songs.errRequired,
       });
       return;
     }
@@ -79,7 +81,7 @@ export function SongWishesSection({
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
       setFeedback({
         type: 'error',
-        text: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@beispiel.de).',
+        text: copy.common.invalidEmail,
       });
       return;
     }
@@ -125,21 +127,21 @@ export function SongWishesSection({
         setFeedback({
           type: emailResult.guestConfirmationSent ? 'success' : 'warning',
           text:
-            `Vielen Dank! Dein Musikwunsch („${trimmedArtist} — ${trimmedTitle}“) wurde an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und in der Liste gespeichert' : ''}. ` +
+            `${copy.songs.sentPrefix} („${trimmedArtist} — ${trimmedTitle}“) ${copy.songs.sentMiddle} ${RSVP_NOTIFICATION_EMAIL}${savedInDb ? copy.songs.sentDbSuffix : ''}. ` +
             (emailResult.guestConfirmationSent
-              ? `Du hast eine Bestätigungs-E-Mail an ${trimmedEmail} erhalten.`
-              : `Hinweis: Bestätigungs-E-Mail an ${trimmedEmail} konnte nicht zugestellt werden${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
+              ? `${copy.songs.confirmSentPrefix} ${trimmedEmail}.`
+              : `${copy.songs.confirmFailedPrefix} ${trimmedEmail}${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
         });
       } else {
         setFeedback({
           type: savedInDb ? 'warning' : 'error',
-          text: `${savedInDb ? `Dein Musikwunsch („${trimmedArtist} — ${trimmedTitle}“) wurde in der App gespeichert. ` : ''}${emailResult.errorText ?? 'E-Mail konnte nicht versendet werden.'}`,
+          text: `${savedInDb ? copy.songs.savedDbOnlyPrefix : ''}${emailResult.errorText ?? copy.songs.emailFailedFallback}`,
         });
       }
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Wunschlied konnte nicht gespeichert werden.',
+        text: err instanceof Error ? err.message : copy.songs.saveFailedFallback,
       });
     } finally {
       setSubmitting(false);
@@ -153,16 +155,12 @@ export function SongWishesSection({
           {/* Left Explanation Column */}
           <div className="lg:col-span-5 space-y-6">
             <div>
-              <p className="text-xs text-zinc-500 tracking-wide mb-3">
-                Samstag ab 20:00 Uhr · Bitte bis spätestens 20. August 2027 schicken
-              </p>
+              <p className="text-xs text-zinc-500 tracking-wide mb-3">{copy.songs.eyebrow}</p>
               <h2 className="font-serif text-3xl lg:text-4xl font-medium text-zinc-900 leading-tight">
-                Eure Wunschlieder für die Party
+                {copy.songs.title}
               </h2>
               <p className="mt-4 text-sm text-zinc-600 leading-relaxed max-w-[44ch]">
-                Ab 20:00 Uhr heißt es freie Musik im Partyraum und auf dem Hof. Bitte schickt
-                uns eure Wunschlieder spätestens bis zum 20. August 2027 ganz ohne Anmeldung über
-                das Formular — ihr erhaltet eine persönliche Bestätigung per E-Mail.
+                {copy.songs.intro}
               </p>
             </div>
 
@@ -175,12 +173,12 @@ export function SongWishesSection({
                 {copiedLink ? (
                   <>
                     <Check className="w-3.5 h-3.5 text-[#244033]" />
-                    <span>Direktlink kopiert</span>
+                    <span>{copy.songs.linkCopied}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    <span>Musikwunsch-Link teilen</span>
+                    <span>{copy.songs.copyLink}</span>
                   </>
                 )}
               </button>
@@ -193,7 +191,7 @@ export function SongWishesSection({
                   onClick={onOpenPlanner}
                   className="text-xs font-medium text-[#244033] underline underline-offset-4 hover:text-[#1a3026]"
                 >
-                  Alle {wishes.length} Wunschlieder im Brautpaar-Planer herunterladen →
+                  {copy.songs.plannerLinkBefore} {wishes.length} {copy.songs.plannerLinkAfter}
                 </button>
               </div>
             )}
@@ -202,24 +200,24 @@ export function SongWishesSection({
           {/* Right Form Card */}
           <div className="lg:col-span-7 bg-[#FAFAF8] border border-zinc-200 p-7 lg:p-10">
             <h3 className="font-serif text-2xl font-medium text-zinc-900 mb-2">
-              Wunschlied einreichen
+              {copy.songs.formTitle}
             </h3>
             <p className="text-xs text-zinc-500 mb-5 flex items-center gap-1.5">
               <Mail className="w-3.5 h-3.5 shrink-0" />
-              <span>Die komplette Liste bleibt beim Brautpaar — bitte bis spätestens 20. August 2027 schicken. Du bekommst eine E-Mail-Bestätigung.</span>
+              <span>{copy.songs.formNote}</span>
             </p>
 
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
               {!user && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 text-xs text-zinc-500">
-                  <span>Ohne Anmeldung möglich · Bestätigung per E-Mail</span>
+                  <span>{copy.songs.noLoginNote}</span>
                   <button
                     type="button"
                     onClick={() => void onSignIn()}
                     className="inline-flex items-center gap-1 text-[#244033] underline underline-offset-4 hover:text-[#1a3026] whitespace-nowrap"
                   >
                     <LogIn className="w-3 h-3" />
-                    <span>Optional mit Google</span>
+                    <span>{copy.common.optionalGoogle}</span>
                   </button>
                 </div>
               )}
@@ -245,7 +243,7 @@ export function SongWishesSection({
                     htmlFor="song-guest-name"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    Dein Name *
+                    {copy.songs.nameLabel}
                   </label>
                   <input
                     id="song-guest-name"
@@ -254,7 +252,7 @@ export function SongWishesSection({
                     maxLength={VALIDATION_LIMITS.authorNameMax}
                     value={guestName}
                     onChange={(e) => setGuestName(e.target.value)}
-                    placeholder="Vor- und Nachname"
+                    placeholder={copy.common.namePlaceholder}
                     className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
@@ -264,7 +262,7 @@ export function SongWishesSection({
                     htmlFor="song-guest-email"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    E-Mail für Bestätigung *
+                    {copy.common.emailConfirmLabel}
                   </label>
                   <input
                     id="song-guest-email"
@@ -273,7 +271,7 @@ export function SongWishesSection({
                     maxLength={VALIDATION_LIMITS.emailMax}
                     value={guestEmail}
                     onChange={(e) => setGuestEmail(e.target.value)}
-                    placeholder="name@beispiel.de"
+                    placeholder={copy.common.emailPlaceholder}
                     className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
@@ -285,7 +283,7 @@ export function SongWishesSection({
                     htmlFor="song-artist"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    Interpret / Band *
+                    {copy.songs.artistLabel}
                   </label>
                   <input
                     id="song-artist"
@@ -294,7 +292,7 @@ export function SongWishesSection({
                     maxLength={VALIDATION_LIMITS.songArtistMax}
                     value={artist}
                     onChange={(e) => setArtist(e.target.value)}
-                    placeholder="z. B. Queen, Seeed, Fleetwood Mac"
+                    placeholder={copy.songs.artistPlaceholder}
                     className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
@@ -304,7 +302,7 @@ export function SongWishesSection({
                     htmlFor="song-title"
                     className="block text-xs font-medium text-zinc-700 mb-1"
                   >
-                    Songtitel *
+                    {copy.songs.songTitleLabel}
                   </label>
                   <input
                     id="song-title"
@@ -313,7 +311,7 @@ export function SongWishesSection({
                     maxLength={VALIDATION_LIMITS.songTitleMax}
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Titel des Liedes"
+                    placeholder={copy.songs.songTitlePlaceholder}
                     className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
@@ -321,7 +319,7 @@ export function SongWishesSection({
 
               <div>
                 <label htmlFor="song-note" className="block text-xs font-medium text-zinc-700 mb-1">
-                  Kurzer Hinweis (optional)
+                  {copy.songs.noteLabel}
                 </label>
                 <input
                   id="song-note"
@@ -329,7 +327,7 @@ export function SongWishesSection({
                   maxLength={VALIDATION_LIMITS.songNoteMax}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="z. B. Für später zum Mitsingen"
+                  placeholder={copy.songs.notePlaceholder}
                   className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                 />
               </div>
@@ -341,12 +339,10 @@ export function SongWishesSection({
                   className="inline-flex items-center gap-2 px-5 py-3 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{submitting ? 'Wird gesendet…' : 'Wunschlied abschicken'}</span>
+                  <span>{submitting ? copy.common.sending : copy.songs.submitCta}</span>
                 </button>
                 {submitting && (
-                  <span className="text-xs text-zinc-500">
-                    E-Mails werden versendet, bitte kurz warten…
-                  </span>
+                  <span className="text-xs text-zinc-500">{copy.common.emailsSendingWait}</span>
                 )}
               </div>
             </form>

@@ -7,6 +7,7 @@ import {
   deleteWeddingPhoto,
   RSVP_NOTIFICATION_EMAIL,
 } from '../lib/firebase';
+import { useLanguage } from '../lib/i18n';
 import {
   COUPLE_IMAGES,
   type PhotoCategory,
@@ -29,14 +30,7 @@ interface PhotoGallerySectionProps {
 
 type GalleryFilter = 'all' | PhotoCategory;
 
-const CATEGORY_LABELS: Record<PhotoCategory, string> = {
-  kapelle: 'Kapelle & Trauung',
-  empfang: 'Sektempfang & Hof',
-  dinner: 'Dinner & Partyraum',
-  feier: 'Feier & Tanz',
-  portrait: 'Brautpaar & Gäste',
-  archiv: 'Aus Archiv und Leben',
-};
+const VISIBLE_FILTER_CATEGORIES: PhotoCategory[] = ['archiv', 'kapelle', 'feier', 'portrait'];
 
 const CURATED_VENUE_PHOTOS: Array<{
   id: string;
@@ -46,6 +40,13 @@ const CURATED_VENUE_PHOTOS: Array<{
   category: PhotoCategory;
   objectPositionClass?: string;
 }> = [
+  {
+    id: 'mairhof-garten-ortler',
+    imageUrl: COUPLE_IMAGES.heroEstate,
+    caption: 'Blick aus dem Garten der FlowFarm Mairhof über Schluderns auf den Ortler',
+    uploaderName: 'www.mairhof.com',
+    category: 'empfang',
+  },
   {
     id: 'mairhof-panorama',
     imageUrl: COUPLE_IMAGES.mairhofPanorama,
@@ -77,7 +78,7 @@ const CURATED_VENUE_PHOTOS: Array<{
   {
     id: 'mairhof-partyraum',
     imageUrl: COUPLE_IMAGES.wintergartenDinner,
-    caption: 'Der lichtdurchflutete Partyraum mit Panoramablick über das Tal',
+    caption: 'Lichtdurchfluteter Panoramaraum mit Blick über das Tal',
     uploaderName: 'www.mairhof.com',
     category: 'dinner',
   },
@@ -179,6 +180,7 @@ export function PhotoGallerySection({
   onSignIn,
   onPhotosChange,
 }: PhotoGallerySectionProps) {
+  const { copy } = useLanguage();
   const [filter, setFilter] = useState<GalleryFilter>('all');
   const [uploaderName, setUploaderName] = useState(user?.displayName || '');
   const [uploaderEmail, setUploaderEmail] = useState(user?.email || '');
@@ -224,17 +226,23 @@ export function PhotoGallerySection({
 
   const handleFileSelection = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const list = Array.from(files)
-      .filter((f) => f.type.startsWith('image/'))
-      .slice(0, MAX_UPLOAD_FILES);
+    const raw = Array.from(files);
+    if (raw.length > MAX_UPLOAD_FILES) {
+      setUploadStatus({
+        type: 'warning',
+        text: copy.gallery.errMaxFiles.replace('{max}', String(MAX_UPLOAD_FILES)),
+      });
+    } else {
+      setUploadStatus(null);
+    }
+    const list = raw.filter((f) => f.type.startsWith('image/')).slice(0, MAX_UPLOAD_FILES);
     if (list.length === 0) {
       setUploadStatus({
         type: 'error',
-        text: 'Bitte wähle gültige Bilddateien (JPG, PNG oder WebP).',
+        text: copy.gallery.errType,
       });
       return;
     }
-    setUploadStatus(null);
     setSelectedFiles(list);
   };
 
@@ -246,7 +254,7 @@ export function PhotoGallerySection({
     if (!trimmedName || !trimmedEmail) {
       setUploadStatus({
         type: 'error',
-        text: 'Bitte gib deinen Namen und deine E-Mail-Adresse ein.',
+        text: copy.gallery.errNameEmail,
       });
       return;
     }
@@ -254,7 +262,7 @@ export function PhotoGallerySection({
     if (!EMAIL_REGEX.test(trimmedEmail)) {
       setUploadStatus({
         type: 'error',
-        text: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@beispiel.de).',
+        text: copy.common.invalidEmail,
       });
       return;
     }
@@ -262,7 +270,7 @@ export function PhotoGallerySection({
     if (selectedFiles.length === 0) {
       setUploadStatus({
         type: 'error',
-        text: 'Bitte wähle mindestens ein Foto als Anhang aus.',
+        text: copy.gallery.errNoFile,
       });
       return;
     }
@@ -292,12 +300,12 @@ export function PhotoGallerySection({
             user ? user.uid : null,
             trimmedName,
             '',
-            'empfang',
+            'archiv',
             imageDataUrl,
           );
           createdList.push(photoDoc);
         } catch (dbErr) {
-          dbError = dbErr instanceof Error ? dbErr.message : 'Galerie-Speicherung fehlgeschlagen.';
+          dbError = dbErr instanceof Error ? dbErr.message : copy.gallery.uploadFailedFallback;
           console.error('Photo Firestore save failed (continuing with email):', dbErr);
         }
       }
@@ -322,37 +330,36 @@ export function PhotoGallerySection({
       }
 
       const countLabel =
-        selectedFiles.length === 1 ? 'Dein Foto wurde' : `Deine ${selectedFiles.length} Fotos wurden`;
+        selectedFiles.length === 1
+          ? copy.gallery.sentOne
+          : copy.gallery.sentMany.replace('{count}', String(selectedFiles.length));
 
       if (emailResult.sent) {
         const guestNote = emailResult.guestConfirmationSent
-          ? ` Eine Bestätigung wurde an ${trimmedEmail} gesendet.`
-          : ` Hinweis: Die Bestätigungs-E-Mail an ${trimmedEmail} konnte nicht zugestellt werden${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`;
+          ? `${copy.gallery.confirmSentPrefix} ${trimmedEmail}.`
+          : `${copy.gallery.confirmFailedPrefix} ${trimmedEmail}${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`;
         setUploadStatus({
           type: emailResult.guestConfirmationSent && !dbError ? 'success' : 'warning',
           text:
-            `${countLabel} per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet` +
-            `${savedInDb ? ' und in der geschützten Hochzeitsgalerie gespeichert' : ''}.${guestNote}` +
-            (dbError ? ` (Hinweis: Galerie-Speicherung teilweise übersprungen.)` : ''),
+            `${countLabel} ${copy.gallery.sentEmailSuffix.replace('{email}', RSVP_NOTIFICATION_EMAIL)}` +
+            `${savedInDb ? copy.gallery.sentDbSuffix : ''}.${guestNote}` +
+            (dbError ? copy.gallery.partialDbWarning : ''),
         });
       } else if (savedInDb) {
         setUploadStatus({
           type: 'warning',
-          text: `${countLabel} sicher für das Brautpaar in der Hochzeitsgalerie gespeichert. ${emailResult.errorText ? `Hinweis zum E-Mail-Versand: ${emailResult.errorText}` : 'Die E-Mail-Benachrichtigung konnte gerade nicht zusätzlich gesendet werden.'}`,
+          text: `${countLabel}${copy.gallery.savedDbOnlySuffix} ${emailResult.errorText || copy.gallery.emailNotSentFallback}`,
         });
       } else {
         setUploadStatus({
           type: 'error',
-          text:
-            emailResult.errorText ||
-            dbError ||
-            'Das Foto konnte gerade nicht übermittelt werden. Bitte versuche es noch einmal.',
+          text: emailResult.errorText || dbError || copy.gallery.uploadFailedFallback,
         });
       }
     } catch (err) {
       setUploadStatus({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Upload fehlgeschlagen.',
+        text: err instanceof Error ? err.message : copy.gallery.uploadFailedFallback,
       });
     } finally {
       setUploading(false);
@@ -366,7 +373,7 @@ export function PhotoGallerySection({
     } catch (err) {
       setUploadStatus({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Foto konnte nicht gelöscht werden.',
+        text: err instanceof Error ? err.message : copy.gallery.deleteFailedFallback,
       });
     }
   };
@@ -386,18 +393,16 @@ export function PhotoGallerySection({
       <div className="max-w-[1200px] mx-auto px-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div>
-            <p className="text-xs text-zinc-500 tracking-wide mb-3">
-              FlowFarm Mairhof &amp; Kapelle · Erinnerungen teilen
-            </p>
+            <p className="text-xs text-zinc-500 tracking-wide mb-3">{copy.gallery.eyebrow}</p>
             <h2 className="font-serif text-3xl lg:text-4xl font-medium text-zinc-900">
-              Hochzeitsfotos &amp; Upload
+              {copy.gallery.title}
             </h2>
           </div>
 
           {user && isAdmin && (
             <div
               role="tablist"
-              aria-label="Fotos nach Bereich filtern"
+              aria-label={copy.gallery.filterAria}
               className="inline-flex flex-wrap items-center gap-1 p-1 bg-zinc-200/70"
             >
               <button
@@ -411,9 +416,9 @@ export function PhotoGallerySection({
                     : 'text-zinc-600 hover:text-zinc-900'
                 }`}
               >
-                Alle
+                {copy.gallery.allTab}
               </button>
-              {(Object.keys(CATEGORY_LABELS) as PhotoCategory[]).map((cat) => (
+              {VISIBLE_FILTER_CATEGORIES.map((cat) => (
                 <button
                   key={cat}
                   type="button"
@@ -426,7 +431,7 @@ export function PhotoGallerySection({
                       : 'text-zinc-600 hover:text-zinc-900'
                   }`}
                 >
-                  {CATEGORY_LABELS[cat]}
+                  {copy.gallery.categories[cat]}
                 </button>
               ))}
             </div>
@@ -439,15 +444,21 @@ export function PhotoGallerySection({
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-zinc-200">
               <div>
                 <h3 className="font-serif text-2xl font-medium text-zinc-900">
-                  Fotos mit {config.coupleNames} teilen
+                  {copy.gallery.shareTitle.replace('{couple}', config.coupleNames)}
                 </h3>
                 <p className="text-xs text-zinc-500 mt-0.5">
-                  Einfach Name, E-Mail-Adresse und bis zu {MAX_UPLOAD_FILES} Fotos anhängen — ohne
-                  Anmeldung.
+                  {copy.gallery.shareSubtitlePrefix} {MAX_UPLOAD_FILES}{' '}
+                  {copy.gallery.shareSubtitleSuffix}
+                </p>
+                <p className="text-xs text-[#244033] mt-2 leading-relaxed max-w-[68ch]">
+                  <span className="font-medium">{copy.gallery.archiveNoticeLead}</span>{' '}
+                  {copy.gallery.archiveNoticeBody}
                 </p>
               </div>
               {user ? (
-                <span className="text-xs text-zinc-600">Angemeldet als {user.email}</span>
+                <span className="text-xs text-zinc-600">
+                  {copy.common.signedInAs} {user.email}
+                </span>
               ) : (
                 <button
                   type="button"
@@ -455,7 +466,7 @@ export function PhotoGallerySection({
                   className="inline-flex items-center gap-1.5 text-xs text-[#244033] hover:text-[#1a3026] underline underline-offset-4 whitespace-nowrap shrink-0"
                 >
                   <LogIn className="w-3.5 h-3.5" />
-                  <span>Brautpaar-Anmeldung</span>
+                  <span>{copy.common.coupleSignIn}</span>
                 </button>
               )}
             </div>
@@ -482,7 +493,7 @@ export function PhotoGallerySection({
                   htmlFor="photo-uploader"
                   className="block text-xs font-medium text-zinc-700 mb-1.5"
                 >
-                  Vor- und Nachname *
+                  {copy.gallery.nameLabel}
                 </label>
                 <input
                   id="photo-uploader"
@@ -491,7 +502,7 @@ export function PhotoGallerySection({
                   maxLength={VALIDATION_LIMITS.uploaderNameMax}
                   value={uploaderName}
                   onChange={(e) => setUploaderName(e.target.value)}
-                  placeholder="z. B. Clara & Maximilian Becker"
+                  placeholder={copy.common.fullNamePlaceholder}
                   className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                 />
               </div>
@@ -501,7 +512,7 @@ export function PhotoGallerySection({
                   htmlFor="photo-email"
                   className="block text-xs font-medium text-zinc-700 mb-1.5"
                 >
-                  E-Mail-Adresse *
+                  {copy.gallery.emailLabel}
                 </label>
                 <input
                   id="photo-email"
@@ -510,7 +521,7 @@ export function PhotoGallerySection({
                   maxLength={VALIDATION_LIMITS.emailMax}
                   value={uploaderEmail}
                   onChange={(e) => setUploaderEmail(e.target.value)}
-                  placeholder="name@beispiel.de"
+                  placeholder={copy.common.emailPlaceholder}
                   className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                 />
               </div>
@@ -518,7 +529,7 @@ export function PhotoGallerySection({
 
             <div>
               <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                Foto-Anhang (JPG, PNG oder WebP · max. {MAX_UPLOAD_FILES} Fotos) *
+                {copy.gallery.fileLabelPrefix} {MAX_UPLOAD_FILES} {copy.gallery.fileLabelSuffix}
               </label>
               <div
                 onDragOver={(e) => {
@@ -558,14 +569,16 @@ export function PhotoGallerySection({
                 <p className="text-sm font-medium text-zinc-900 mb-1">
                   {selectedFiles.length > 0
                     ? `${selectedFiles.length} ${
-                        selectedFiles.length === 1 ? 'Foto ausgewählt' : 'Fotos ausgewählt'
+                        selectedFiles.length === 1
+                          ? copy.gallery.dropTitleSelectedOne
+                          : copy.gallery.dropTitleSelectedMany
                       }`
-                    : 'Fotos hierher ziehen oder auswählen'}
+                    : copy.gallery.dropTitleEmpty}
                 </p>
                 <p className="text-xs text-zinc-500 break-words">
                   {selectedFiles.length > 0
                     ? selectedFiles.map((f) => f.name).join(', ')
-                    : 'Klicken, um Bilder vom Smartphone oder Computer anzuhängen'}
+                    : copy.gallery.dropSubEmpty}
                 </p>
               </div>
               {selectedFiles.length > 0 && (
@@ -577,7 +590,7 @@ export function PhotoGallerySection({
                   }}
                   className="mt-2 text-xs text-zinc-500 hover:text-zinc-900 underline underline-offset-4"
                 >
-                  Auswahl entfernen
+                  {copy.gallery.clearSelection}
                 </button>
               )}
             </div>
@@ -589,12 +602,10 @@ export function PhotoGallerySection({
                 className="inline-flex items-center gap-2 px-6 py-3 bg-[#244033] text-white text-sm font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
               >
                 <Send className="w-4 h-4" />
-                <span>{uploading ? 'Wird hochgeladen…' : 'Fotos absenden'}</span>
+                <span>{uploading ? copy.gallery.uploadingCta : copy.gallery.submitCta}</span>
               </button>
               {uploading && (
-                <span className="text-xs text-zinc-500">
-                  Fotos werden hochgeladen &amp; versendet, bitte kurz warten…
-                </span>
+                <span className="text-xs text-zinc-500">{copy.gallery.uploadingWait}</span>
               )}
             </div>
           </form>
@@ -606,14 +617,13 @@ export function PhotoGallerySection({
             <div className="space-y-2 max-w-2xl">
               <div className="flex items-center gap-2 text-xs text-zinc-500 tracking-wide">
                 <Lock className="w-3.5 h-3.5 text-[#244033]" />
-                <span>Geschützte Ansicht · Nur für das Brautpaar</span>
+                <span>{copy.gallery.lockedEyebrow}</span>
               </div>
               <h3 className="font-serif text-2xl font-medium text-zinc-900">
-                Galerie nur mit Brautpaar-Anmeldung einsehbar
+                {copy.gallery.lockedTitle}
               </h3>
               <p className="text-sm text-zinc-600 leading-relaxed">
-                Eure eigenen Schnappschüsse könnt ihr oben ganz ohne Anmeldung abschicken. Das
-                Ansehen aller Hochzeitsfotos ist ausschließlich mit dem Brautpaar-Konto möglich.
+                {copy.gallery.lockedBodyGuest}
               </p>
             </div>
             <button
@@ -622,38 +632,32 @@ export function PhotoGallerySection({
               className="inline-flex items-center gap-2 px-5 py-3 border border-[#244033] bg-white text-[#244033] text-xs font-medium hover:bg-[#244033] hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               <LogIn className="w-4 h-4" />
-              <span>Als Brautpaar anmelden</span>
+              <span>{copy.common.signInAsCouple}</span>
             </button>
           </div>
         ) : !isAdmin ? (
           <div className="bg-white border border-zinc-200 p-8 lg:p-10 space-y-2">
             <div className="flex items-center gap-2 text-xs text-zinc-500 tracking-wide">
               <Lock className="w-3.5 h-3.5 text-[#244033]" />
-              <span>Zugriff nur für das Brautpaar</span>
+              <span>{copy.gallery.lockedNonAdminEyebrow}</span>
             </div>
             <h3 className="font-serif text-2xl font-medium text-zinc-900">
-              Galerie nur mit Brautpaar-Anmeldung einsehbar
+              {copy.gallery.lockedTitle}
             </h3>
             <p className="text-sm text-zinc-600 leading-relaxed max-w-2xl">
-              Du bist aktuell als <span className="font-medium text-zinc-900">{user.email}</span>{' '}
-              angemeldet. Fotos hochladen kannst du oben jederzeit — die Ansicht der gesamten
-              Galerie ist aus Datenschutzgründen ausschließlich für das Brautpaar-Konto freigeschaltet.
+              {copy.gallery.lockedBodyNonAdminBefore}{' '}
+              <span className="font-medium text-zinc-900">{user.email}</span>{' '}
+              {copy.gallery.lockedBodyNonAdminAfter}
             </p>
           </div>
         ) : loading ? (
-          <div className="py-12 text-center text-sm text-zinc-500">
-            Hochzeitsfotos werden geladen…
-          </div>
+          <div className="py-12 text-center text-sm text-zinc-500">{copy.gallery.loading}</div>
         ) : error ? (
           <div className="p-6 border border-red-200 bg-red-50 text-sm text-red-800">{error}</div>
         ) : visibleGuestPhotos.length === 0 && visibleVenuePhotos.length === 0 ? (
           <div className="p-10 border border-zinc-200 bg-white text-center space-y-2">
-            <p className="font-serif text-xl text-zinc-900">
-              In dieser Kategorie gibt es noch keine Fotos
-            </p>
-            <p className="text-sm text-zinc-600">
-              Ladet hier am Hochzeitswochenende gerne die ersten Aufnahmen hoch!
-            </p>
+            <p className="font-serif text-xl text-zinc-900">{copy.gallery.emptyTitle}</p>
+            <p className="text-sm text-zinc-600">{copy.gallery.emptyBody}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
@@ -667,7 +671,7 @@ export function PhotoGallerySection({
                       onClick={() =>
                         setLightboxItem({
                           imageUrl: photo.imageUrl,
-                          caption: photo.caption || 'Hochzeitsfoto',
+                          caption: photo.caption || copy.gallery.categories[photo.category],
                           uploaderName: photo.uploaderName,
                         })
                       }
@@ -675,7 +679,7 @@ export function PhotoGallerySection({
                     >
                       <ResilientImage
                         src={photo.imageUrl}
-                        alt={photo.caption || `Foto von ${photo.uploaderName}`}
+                        alt={photo.caption || photo.uploaderName}
                         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                         fallbackTitle={photo.uploaderName}
                       />
@@ -684,7 +688,7 @@ export function PhotoGallerySection({
                       <button
                         type="button"
                         onClick={() => void handleDeletePhoto(photo)}
-                        aria-label="Foto löschen"
+                        aria-label={copy.gallery.deleteAria}
                         className="absolute top-3 right-3 p-2 bg-white/95 border border-zinc-200 text-zinc-700 hover:text-red-700 transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -693,36 +697,41 @@ export function PhotoGallerySection({
                   </div>
                   <figcaption className="mt-2.5 flex items-baseline justify-between gap-4 text-xs text-zinc-500">
                     <span className="font-serif italic text-sm text-zinc-800 truncate">
-                      {photo.caption || CATEGORY_LABELS[photo.category]}
+                      {photo.caption || copy.gallery.categories[photo.category]}
                     </span>
-                    <span className="shrink-0">von {photo.uploaderName}</span>
+                    <span className="shrink-0">{photo.uploaderName}</span>
                   </figcaption>
                 </figure>
               );
             })}
 
-            {visibleVenuePhotos.map((item) => (
-              <figure key={item.id} className="group flex flex-col">
-                <button
-                  type="button"
-                  onClick={() => setLightboxItem(item)}
-                  className="aspect-[4/3] overflow-hidden border border-zinc-200 bg-zinc-100 block text-left"
-                >
-                  <ResilientImage
-                    src={item.imageUrl}
-                    alt={item.caption}
-                    className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02] ${
-                      item.objectPositionClass ??
-                      (item.category === 'portrait' ? 'object-top' : '')
-                    }`}
-                    fallbackTitle={config.venueName}
-                  />
-                </button>
-                <figcaption className="mt-2.5 flex items-baseline justify-between gap-4 text-xs text-zinc-500">
-                  <span className="font-serif italic text-sm text-zinc-800">{item.caption}</span>
-                </figcaption>
-              </figure>
-            ))}
+            {visibleVenuePhotos.map((item) => {
+              const localizedCaption = copy.gallery.curatedCaptions[item.id] ?? item.caption;
+              return (
+                <figure key={item.id} className="group flex flex-col">
+                  <button
+                    type="button"
+                    onClick={() => setLightboxItem({ ...item, caption: localizedCaption })}
+                    className="aspect-[4/3] overflow-hidden border border-zinc-200 bg-zinc-100 block text-left"
+                  >
+                    <ResilientImage
+                      src={item.imageUrl}
+                      alt={localizedCaption}
+                      className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02] ${
+                        item.objectPositionClass ??
+                        (item.category === 'portrait' ? 'object-top' : '')
+                      }`}
+                      fallbackTitle={config.venueName}
+                    />
+                  </button>
+                  <figcaption className="mt-2.5 flex items-baseline justify-between gap-4 text-xs text-zinc-500">
+                    <span className="font-serif italic text-sm text-zinc-800">
+                      {localizedCaption}
+                    </span>
+                  </figcaption>
+                </figure>
+              );
+            })}
           </div>
         )}
       </div>
@@ -742,7 +751,7 @@ export function PhotoGallerySection({
             <button
               type="button"
               onClick={() => setLightboxItem(null)}
-              aria-label="Vorschau schließen"
+              aria-label={copy.gallery.closePreviewAria}
               className="absolute top-4 right-4 z-10 p-2 bg-white border border-zinc-200 text-zinc-700 hover:text-zinc-900"
             >
               <X className="w-4 h-4" />
@@ -757,7 +766,9 @@ export function PhotoGallerySection({
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-4 text-xs text-zinc-500">
               <p className="font-serif italic text-base text-zinc-900">{lightboxItem.caption}</p>
-              <span>Aufgenommen von {lightboxItem.uploaderName}</span>
+              <span>
+                {copy.gallery.takenByPrefix} {lightboxItem.uploaderName}
+              </span>
             </div>
           </div>
         </div>

@@ -6,12 +6,14 @@ import {
   useOnlineStatus,
   usePWAInstall,
 } from '../hooks/usePWAInstall';
+import { useLanguage } from '../lib/i18n';
 
 interface PWAInstallButtonProps {
   variant?: 'primary' | 'mobile' | 'inline';
 }
 
 export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps) {
+  const { copy } = useLanguage();
   const { isInstallable, isInstalled, isIOS, isInAppBrowser, isEmbeddedIframe, install } =
     usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
@@ -58,12 +60,12 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
         <Download className="w-3.5 h-3.5" />
         <span>
           {isEmbeddedIframe
-            ? 'App separat öffnen & installieren'
+            ? copy.pwa.btnEmbedded
             : isInstallable
-              ? 'Als Handy-App installieren'
+              ? copy.pwa.btnInstall
               : isIOS
-                ? 'Auf iPhone als App sichern'
-                : 'Als Handy-App installieren'}
+                ? copy.pwa.btnIOS
+                : copy.pwa.btnInstall}
         </span>
       </button>
 
@@ -82,28 +84,24 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
             <button
               type="button"
               onClick={() => setShowGuide(false)}
-              aria-label="Anleitung schließen"
+              aria-label={copy.pwa.closeGuideAria}
               className="absolute top-4 right-4 p-2 border border-zinc-200 text-zinc-600 hover:text-zinc-900"
             >
               <X className="w-4 h-4" />
             </button>
 
-            <p className="text-xs text-zinc-500 mb-1.5">Tereza &amp; Markus · Hochzeitsapp</p>
+            <p className="text-xs text-zinc-500 mb-1.5">{copy.pwa.guideEyebrow}</p>
             <h3 id="pwa-guide-title" className="font-serif text-2xl font-medium text-zinc-900 mb-3">
               {isEmbeddedIframe
-                ? 'Zuerst im eigenen Tab öffnen'
+                ? copy.pwa.guideTitleEmbedded
                 : isIOS
-                  ? 'Auf dem iPhone installieren'
-                  : 'Als Handy-App installieren'}
+                  ? copy.pwa.guideTitleIOS
+                  : copy.pwa.guideTitleDefault}
             </h3>
 
             {isEmbeddedIframe && (
               <div className="mb-4 border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 leading-relaxed space-y-3">
-                <p>
-                  Die Einladung wird gerade eingebettet (z. B. über AI Studio) angezeigt. Wenn du
-                  hier im Browser-Menü auf „Installieren“ tippst, wird nur die AI-Studio-Hülle
-                  gespeichert statt unserer Hochzeitsapp.
-                </p>
+                <p>{copy.pwa.embeddedNote}</p>
                 {directAppUrl && (
                   <a
                     href={directAppUrl}
@@ -112,65 +110,42 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
                     className="inline-flex items-center gap-2 px-4 py-2 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Hochzeitsapp jetzt im eigenen Tab öffnen</span>
+                    <span>{copy.pwa.openOwnTab}</span>
                   </a>
                 )}
-                <p className="text-[11px] text-amber-900">
-                  Tippe dort danach auf „Als Handy-App installieren“ bzw. im Chrome-/Safari-Menü auf
-                  „App installieren“ / „Zum Home-Bildschirm“.
-                </p>
+                <p className="text-[11px] text-amber-900">{copy.pwa.embeddedHint}</p>
               </div>
             )}
 
             {isInAppBrowser && (
               <div className="mb-4 border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 leading-relaxed flex items-start gap-2">
                 <ExternalLink className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  Du öffnest die Seite gerade innerhalb von WhatsApp/einer App. Tippe zuerst oben
-                  oder unten auf das Menü und wähle <strong>„In Safari öffnen“</strong> bzw.{' '}
-                  <strong>„Im Browser öffnen“</strong>, damit die App installiert werden kann.
-                </span>
+                <span>{copy.pwa.inAppWarning}</span>
               </div>
             )}
 
             {isIOS ? (
               <ol className="space-y-3 text-sm text-zinc-700 leading-relaxed list-decimal pl-5">
+                <li>{copy.pwa.iosStep1}</li>
                 <li>
-                  Öffne den App-Link direkt in <strong>Safari</strong> (falls aus WhatsApp
-                  geöffnet, zuerst rechts unten auf das Safari-Symbol tippen).
-                </li>
-                <li>
-                  Tippe unten in der Leiste auf das Symbol{' '}
+                  {copy.pwa.iosStep2Before}{' '}
                   <span className="inline-flex items-center gap-1 font-medium text-zinc-900">
-                    <Share className="w-3.5 h-3.5" /> Teilen
+                    <Share className="w-3.5 h-3.5" /> {copy.pwa.iosStep2Share}
                   </span>
                   .
                 </li>
-                <li>
-                  Scrolle etwas nach unten und tippe auf <strong>„Zum Home-Bildschirm“</strong>.
-                </li>
+                <li>{copy.pwa.iosStep3}</li>
               </ol>
             ) : (
               <div className="space-y-4 text-sm text-zinc-700 leading-relaxed">
-                <p>
-                  Öffne den direkten App-Link im Browser auf deinem Smartphone, um das App-Symbol
-                  auf deinen Startbildschirm zu legen:
-                </p>
+                <p>{copy.pwa.defaultIntro}</p>
                 <div className="border-t border-zinc-200 pt-3">
-                  <p className="text-xs font-medium text-zinc-900 mb-1">Android (Chrome)</p>
-                  <p className="text-xs text-zinc-600">
-                    Falls sich die Seite in WhatsApp oder AI Studio öffnet, zuerst im eigenen
-                    Chrome-Tab öffnen. Danach über das Drei-Punkte-Menü{' '}
-                    <strong>„App installieren“</strong> oder{' '}
-                    <strong>„Zum Startbildschirm hinzufügen“</strong> wählen.
-                  </p>
+                  <p className="text-xs font-medium text-zinc-900 mb-1">{copy.pwa.androidTitle}</p>
+                  <p className="text-xs text-zinc-600">{copy.pwa.androidText}</p>
                 </div>
                 <div className="border-t border-zinc-200 pt-3">
-                  <p className="text-xs font-medium text-zinc-900 mb-1">iPhone &amp; iPad (Safari)</p>
-                  <p className="text-xs text-zinc-600">
-                    In Safari öffnen, unten auf <strong>Teilen</strong> tippen und{' '}
-                    <strong>„Zum Home-Bildschirm“</strong> wählen.
-                  </p>
+                  <p className="text-xs font-medium text-zinc-900 mb-1">{copy.pwa.iphoneTitle}</p>
+                  <p className="text-xs text-zinc-600">{copy.pwa.iphoneText}</p>
                 </div>
               </div>
             )}
@@ -180,7 +155,7 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
               onClick={() => setShowGuide(false)}
               className="mt-6 w-full py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors"
             >
-              Verstanden
+              {copy.pwa.understood}
             </button>
           </div>
         </div>
@@ -190,6 +165,7 @@ export function PWAInstallButton({ variant = 'primary' }: PWAInstallButtonProps)
 }
 
 export function AppInstallAndShareSection() {
+  const { copy } = useLanguage();
   const [copied, setCopied] = useState(false);
   const { isInstalled, isEmbeddedIframe } = usePWAInstall();
   const isDevPreview = isDevPreviewEnvironment();
@@ -207,9 +183,7 @@ export function AppInstallAndShareSection() {
   };
 
   const whatsappHref = shareUrl
-    ? `https://wa.me/?text=${encodeURIComponent(
-        `Hier ist die Hochzeitsapp von Tereza & Markus (27.–28.08.2027 auf dem Mairhof in Schluderns) – direkt im Browser öffnen & aufs Handy speichern: ${shareUrl}`,
-      )}`
+    ? `https://wa.me/?text=${encodeURIComponent(`${copy.pwa.whatsappMessagePrefix} ${shareUrl}`)}`
     : '';
 
   return (
@@ -219,29 +193,22 @@ export function AppInstallAndShareSection() {
           <div className="space-y-2 max-w-2xl">
             <div className="flex items-center gap-2 text-xs text-zinc-500 tracking-wide">
               <Smartphone className="w-3.5 h-3.5 text-[#244033]" />
-              <span>Für Smartphone &amp; unterwegs · Offline-fähig</span>
+              <span>{copy.pwa.sectionEyebrow}</span>
             </div>
             <h2 className="font-serif text-2xl lg:text-3xl font-medium text-zinc-900">
-              Unsere Hochzeitsapp für euer Handy
+              {copy.pwa.sectionTitle}
             </h2>
             <p className="text-sm text-zinc-600 leading-relaxed">
-              {isInstalled
-                ? 'Du nutzt bereits die installierte App-Version. Kopiere den Link hier, um ihn direkt an Familie und Gäste per WhatsApp weiterzuleiten.'
-                : 'Speichert euch die Einladung mit Programm, Adresse, Fotos und Musikwünschen als App direkt auf dem Startbildschirm — oder teilt den öffentlichen App-Link per WhatsApp.'}
+              {isInstalled ? copy.pwa.sectionBodyInstalled : copy.pwa.sectionBodyDefault}
             </p>
             {isEmbeddedIframe && (
               <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 px-3 py-2 mt-2 leading-relaxed">
-                Wichtig für Chrome-Installation: Öffnet die App vor der Installation über den
-                Button im <strong>eigenen Browser-Tab</strong> (außerhalb von AI Studio), damit auf
-                dem Startbildschirm unsere Hochzeitsapp und nicht AI Studio installiert wird.
+                {copy.pwa.sectionEmbeddedWarn}
               </p>
             )}
             {isDevPreview ? (
               <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 mt-2 leading-relaxed">
-                Hinweis für den Versand per WhatsApp: Diese Bearbeitungs-Vorschau ist nur für euch
-                sichtbar. Öffnet eure veröffentlichte <strong>GitHub-Pages-Adresse</strong>{' '}
-                (github.io), um den fertigen WhatsApp- &amp; App-Link direkt an alle Gäste zu
-                verschicken.
+                {copy.pwa.sectionDevWarn}
               </p>
             ) : (
               shareUrl && (
@@ -261,7 +228,7 @@ export function AppInstallAndShareSection() {
                   className="inline-flex items-center gap-2 px-5 py-3 border border-zinc-300 bg-white text-xs font-medium text-zinc-800 hover:bg-zinc-50 transition-colors whitespace-nowrap shrink-0"
                 >
                   <MessageCircle className="w-3.5 h-3.5 text-[#244033]" />
-                  <span>Per WhatsApp teilen</span>
+                  <span>{copy.pwa.shareWhatsapp}</span>
                 </a>
                 <button
                   type="button"
@@ -271,12 +238,12 @@ export function AppInstallAndShareSection() {
                   {copied ? (
                     <>
                       <Check className="w-3.5 h-3.5 text-[#244033]" />
-                      <span>App-Link kopiert</span>
+                      <span>{copy.pwa.linkCopied}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
-                      <span>App-Link kopieren</span>
+                      <span>{copy.pwa.copyLink}</span>
                     </>
                   )}
                 </button>
@@ -290,6 +257,7 @@ export function AppInstallAndShareSection() {
 }
 
 export function OfflineIndicator() {
+  const { copy } = useLanguage();
   const isOnline = useOnlineStatus();
 
   if (isOnline) return null;
@@ -300,7 +268,7 @@ export function OfflineIndicator() {
       className="fixed bottom-4 left-4 z-50 flex items-center gap-2 border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white shadow-sm"
     >
       <WifiOff className="w-3.5 h-3.5 text-amber-300" />
-      <span>Offline-Modus · Gespeicherte Infos verfügbar</span>
+      <span>{copy.pwa.offlineBadge}</span>
     </div>
   );
 }

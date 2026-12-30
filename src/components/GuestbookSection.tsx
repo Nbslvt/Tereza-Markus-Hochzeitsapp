@@ -1,13 +1,14 @@
 import type { User } from 'firebase/auth';
 import type { Timestamp } from 'firebase/firestore';
 import { Lock, LogIn, Send, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sendWeddingFormEmail } from '../lib/emailService';
 import {
   createGuestbookEntry,
   deleteGuestbookEntry,
   RSVP_NOTIFICATION_EMAIL,
 } from '../lib/firebase';
+import { useLanguage } from '../lib/i18n';
 import { type GuestbookEntry, VALIDATION_LIMITS, type WeddingConfig } from '../types/wedding';
 
 interface GuestbookSectionProps {
@@ -21,10 +22,10 @@ interface GuestbookSectionProps {
   onEntriesChange: (next: GuestbookEntry[]) => void;
 }
 
-function formatEntryDate(createdAt: unknown): string {
+function formatEntryDate(createdAt: unknown, locale: string, justNowLabel: string): string {
   const ts = createdAt as Timestamp | undefined;
-  if (!ts || typeof ts.toDate !== 'function') return 'Gerade eben';
-  return new Intl.DateTimeFormat('de-DE', {
+  if (!ts || typeof ts.toDate !== 'function') return justNowLabel;
+  return new Intl.DateTimeFormat(locale, {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -41,15 +42,24 @@ export function GuestbookSection({
   onSignIn,
   onEntriesChange,
 }: GuestbookSectionProps) {
+  const { copy, locale } = useLanguage();
   const [authorName, setAuthorName] = useState(user?.displayName || '');
   const [authorEmail, setAuthorEmail] = useState(user?.email || '');
-  const [relation, setRelation] = useState('Freunde des Brautpaars');
+  const [relation, setRelation] = useState(copy.guestbook.relationDefault);
+  const prevDefaultRelationRef = useRef(copy.guestbook.relationDefault);
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'warning' | 'error';
     text: string;
   } | null>(null);
+
+  useEffect(() => {
+    setRelation((prev) =>
+      prev === prevDefaultRelationRef.current ? copy.guestbook.relationDefault : prev,
+    );
+    prevDefaultRelationRef.current = copy.guestbook.relationDefault;
+  }, [copy.guestbook.relationDefault]);
 
   useEffect(() => {
     if (user?.displayName) {
@@ -69,7 +79,7 @@ export function GuestbookSection({
     if (!trimmedName || !trimmedEmail || trimmedMessage.length < VALIDATION_LIMITS.guestbookMessageMin) {
       setFeedback({
         type: 'error',
-        text: 'Bitte gib deinen Namen, deine E-Mail-Adresse und eine Nachricht ein.',
+        text: copy.guestbook.errRequired,
       });
       return;
     }
@@ -77,7 +87,7 @@ export function GuestbookSection({
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
       setFeedback({
         type: 'error',
-        text: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@beispiel.de).',
+        text: copy.common.invalidEmail,
       });
       return;
     }
@@ -119,21 +129,21 @@ export function GuestbookSection({
         setFeedback({
           type: emailResult.guestConfirmationSent ? 'success' : 'warning',
           text:
-            `Vielen Dank für deine lieben Worte! Dein Eintrag wurde an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und sicher für das Brautpaar im Gästebuch gespeichert' : ''}. ` +
+            `${copy.guestbook.sentPrefix} ${RSVP_NOTIFICATION_EMAIL}${savedInDb ? copy.guestbook.sentDbSuffix : ''}. ` +
             (emailResult.guestConfirmationSent
-              ? `Du hast eine Bestätigung an ${trimmedEmail} erhalten.`
-              : `Hinweis: Bestätigungs-E-Mail an ${trimmedEmail} konnte nicht zugestellt werden${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
+              ? `${copy.guestbook.confirmSentPrefix} ${trimmedEmail}.`
+              : `${copy.guestbook.confirmFailedPrefix} ${trimmedEmail}${emailResult.errorText ? ` (${emailResult.errorText})` : ''}.`),
         });
       } else {
         setFeedback({
           type: savedInDb ? 'warning' : 'error',
-          text: `${savedInDb ? 'Dein Eintrag wurde sicher für das Brautpaar im Gästebuch gespeichert. ' : ''}${emailResult.errorText ?? 'E-Mail konnte gerade nicht gesendet werden.'}`,
+          text: `${savedInDb ? copy.guestbook.savedDbOnlyPrefix : ''}${emailResult.errorText ?? copy.guestbook.emailFailedFallback}`,
         });
       }
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Eintrag konnte nicht gespeichert werden.',
+        text: err instanceof Error ? err.message : copy.guestbook.saveFailedFallback,
       });
     } finally {
       setSubmitting(false);
@@ -147,7 +157,7 @@ export function GuestbookSection({
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Eintrag konnte nicht gelöscht werden.',
+        text: err instanceof Error ? err.message : copy.guestbook.deleteFailedFallback,
       });
     }
   };
@@ -159,14 +169,13 @@ export function GuestbookSection({
           {/* Left Form Column */}
           <div className="lg:col-span-5">
             <p className="text-xs text-zinc-500 tracking-wide mb-3">
-              Glückwünsche · Für das Erinnerungsbuch
+              {copy.guestbook.eyebrow}
             </p>
             <h2 className="font-serif text-3xl lg:text-4xl font-medium text-zinc-900 leading-tight mb-4">
-              Digitales Gästebuch
+              {copy.guestbook.title}
             </h2>
             <p className="text-sm text-zinc-600 leading-relaxed mb-8">
-              Hinterlasst uns ganz ohne Anmeldung ein paar persönliche Zeilen, Tipps für die Ehe
-              oder gemeinsame Erinnerungen — ihr bekommt anschließend eine Bestätigung per E-Mail.
+              {copy.guestbook.intro}
             </p>
 
             <form
@@ -176,14 +185,14 @@ export function GuestbookSection({
             >
               {!user && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 text-xs text-zinc-500">
-                  <span>Ohne Anmeldung möglich · Nur für das Brautpaar sichtbar</span>
+                  <span>{copy.guestbook.noLoginNote}</span>
                   <button
                     type="button"
                     onClick={() => void onSignIn()}
                     className="inline-flex items-center gap-1 text-[#244033] underline underline-offset-4 hover:text-[#1a3026] whitespace-nowrap"
                   >
                     <LogIn className="w-3 h-3" />
-                    <span>Brautpaar-Anmeldung</span>
+                    <span>{copy.common.coupleSignIn}</span>
                   </button>
                 </div>
               )}
@@ -208,7 +217,7 @@ export function GuestbookSection({
                   htmlFor="gb-name"
                   className="block text-xs font-medium text-zinc-700 mb-1.5"
                 >
-                  Dein Name *
+                  {copy.guestbook.nameLabel}
                 </label>
                 <input
                   id="gb-name"
@@ -217,7 +226,7 @@ export function GuestbookSection({
                   maxLength={VALIDATION_LIMITS.authorNameMax}
                   value={authorName}
                   onChange={(e) => setAuthorName(e.target.value)}
-                  placeholder="Vor- und Nachname"
+                  placeholder={copy.common.namePlaceholder}
                   className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                 />
               </div>
@@ -227,7 +236,7 @@ export function GuestbookSection({
                   htmlFor="gb-email"
                   className="block text-xs font-medium text-zinc-700 mb-1.5"
                 >
-                  E-Mail für Bestätigung *
+                  {copy.common.emailConfirmLabel}
                 </label>
                 <input
                   id="gb-email"
@@ -236,7 +245,7 @@ export function GuestbookSection({
                   maxLength={VALIDATION_LIMITS.emailMax}
                   value={authorEmail}
                   onChange={(e) => setAuthorEmail(e.target.value)}
-                  placeholder="name@beispiel.de"
+                  placeholder={copy.common.emailPlaceholder}
                   className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                 />
               </div>
@@ -246,7 +255,7 @@ export function GuestbookSection({
                   htmlFor="gb-relation"
                   className="block text-xs font-medium text-zinc-700 mb-1.5"
                 >
-                  Woher kennt ihr das Brautpaar? *
+                  {copy.guestbook.relationLabel}
                 </label>
                 <input
                   id="gb-relation"
@@ -255,7 +264,7 @@ export function GuestbookSection({
                   maxLength={VALIDATION_LIMITS.relationMax}
                   value={relation}
                   onChange={(e) => setRelation(e.target.value)}
-                  placeholder="z. B. Familie, Freunde, Vinschgau, Nachbarschaft"
+                  placeholder={copy.guestbook.relationPlaceholder}
                   className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                 />
               </div>
@@ -266,7 +275,7 @@ export function GuestbookSection({
                     htmlFor="gb-message"
                     className="block text-xs font-medium text-zinc-700"
                   >
-                    Eure Nachricht *
+                    {copy.guestbook.messageLabel}
                   </label>
                   <span className="text-xs text-zinc-400 tabular-nums">
                     {message.length}/{VALIDATION_LIMITS.guestbookMessageMax}
@@ -280,7 +289,7 @@ export function GuestbookSection({
                   maxLength={VALIDATION_LIMITS.guestbookMessageMax}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Alles Liebe für euren gemeinsamen Weg…"
+                  placeholder={copy.guestbook.messagePlaceholder}
                   className="w-full px-3.5 py-2 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                 />
               </div>
@@ -292,11 +301,11 @@ export function GuestbookSection({
                   className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] disabled:opacity-50 transition-colors whitespace-nowrap"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{submitting ? 'Wird gesendet…' : 'Glückwunsch absenden'}</span>
+                  <span>{submitting ? copy.common.sending : copy.guestbook.submitCta}</span>
                 </button>
                 {submitting && (
                   <span className="text-xs text-zinc-500">
-                    E-Mails werden versendet, bitte kurz warten…
+                    {copy.common.emailsSendingWait}
                   </span>
                 )}
               </div>
@@ -309,14 +318,13 @@ export function GuestbookSection({
               <div className="py-12 px-8 border border-zinc-200 bg-[#FAFAF8] space-y-4">
                 <div className="flex items-center gap-2 text-xs text-zinc-500 tracking-wide">
                   <Lock className="w-3.5 h-3.5 text-[#244033]" />
-                  <span>Geschützte Ansicht · Nur für das Brautpaar</span>
+                  <span>{copy.guestbook.lockedEyebrow}</span>
                 </div>
                 <p className="font-serif text-2xl text-zinc-900">
-                  Gästebuch-Einträge nur mit Brautpaar-Anmeldung einsehbar
+                  {copy.guestbook.lockedTitle}
                 </p>
                 <p className="text-sm text-zinc-600 leading-relaxed max-w-xl">
-                  Eure Glückwünsche könnt ihr links ganz ohne Anmeldung abschicken. Alle Einträge
-                  bleiben privat und sind ausschließlich mit dem Brautpaar-Konto sichtbar.
+                  {copy.guestbook.lockedBodyGuest}
                 </p>
                 <button
                   type="button"
@@ -324,38 +332,37 @@ export function GuestbookSection({
                   className="inline-flex items-center gap-2 px-5 py-2.5 border border-[#244033] bg-white text-[#244033] text-xs font-medium hover:bg-[#244033] hover:text-white transition-colors whitespace-nowrap shrink-0"
                 >
                   <LogIn className="w-4 h-4" />
-                  <span>Als Brautpaar anmelden</span>
+                  <span>{copy.common.signInAsCouple}</span>
                 </button>
               </div>
             ) : !isAdmin ? (
               <div className="py-12 px-8 border border-zinc-200 bg-[#FAFAF8] space-y-3">
                 <div className="flex items-center gap-2 text-xs text-zinc-500 tracking-wide">
                   <Lock className="w-3.5 h-3.5 text-[#244033]" />
-                  <span>Zugriff nur für das Brautpaar</span>
+                  <span>{copy.guestbook.lockedNonAdminEyebrow}</span>
                 </div>
                 <p className="font-serif text-2xl text-zinc-900">
-                  Gästebuch-Einträge nur mit Brautpaar-Anmeldung einsehbar
+                  {copy.guestbook.lockedTitle}
                 </p>
                 <p className="text-sm text-zinc-600 leading-relaxed max-w-xl">
-                  Du bist aktuell als <span className="font-medium text-zinc-900">{user.email}</span>{' '}
-                  angemeldet. Einen neuen Glückwunsch kannst du links jederzeit abschicken — die
-                  gesammelten Einträge sind aus Datenschutzgründen ausschließlich für das
-                  Brautpaar-Konto freigeschaltet.
+                  {copy.guestbook.lockedBodyNonAdminBefore}{' '}
+                  <span className="font-medium text-zinc-900">{user.email}</span>{' '}
+                  {copy.guestbook.lockedBodyNonAdminAfter}
                 </p>
               </div>
             ) : loading ? (
               <div className="py-12 border-t border-b border-zinc-200 text-sm text-zinc-500 text-center">
-                Gästebuch-Einträge werden geladen…
+                {copy.guestbook.loading}
               </div>
             ) : error ? (
               <div className="p-6 border border-red-200 bg-red-50 text-sm text-red-800">{error}</div>
             ) : entries.length === 0 ? (
               <div className="py-14 px-6 border border-zinc-200 bg-[#FAFAF8] text-center">
                 <p className="font-serif text-2xl text-zinc-900 mb-2">
-                  Noch keine Glückwünsche eingetragen
+                  {copy.guestbook.emptyTitle}
                 </p>
                 <p className="text-sm text-zinc-600">
-                  Macht den Anfang und hinterlasst die erste Nachricht für das Brautpaar.
+                  {copy.guestbook.emptyBody}
                 </p>
               </div>
             ) : (
@@ -372,14 +379,16 @@ export function GuestbookSection({
                           <span aria-hidden="true">·</span>
                           <span>{entry.relation}</span>
                           <span aria-hidden="true">·</span>
-                          <span className="tabular-nums">{formatEntryDate(entry.createdAt)}</span>
+                          <span className="tabular-nums">
+                            {formatEntryDate(entry.createdAt, locale, copy.guestbook.justNow)}
+                          </span>
                         </div>
 
                         {canDelete && (
                           <button
                             type="button"
                             onClick={() => void handleDelete(entry.id)}
-                            aria-label="Eintrag löschen"
+                            aria-label={copy.guestbook.deleteAria}
                             className="p-1.5 text-zinc-400 hover:text-red-700 transition-colors shrink-0"
                           >
                             <Trash2 className="w-4 h-4" />

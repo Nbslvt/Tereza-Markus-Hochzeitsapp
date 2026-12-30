@@ -8,6 +8,8 @@ import {
   RSVP_NOTIFICATION_EMAIL,
   saveUserRsvp,
 } from '../lib/firebase';
+import { useLanguage } from '../lib/i18n';
+import { getLocalizedConfigField } from '../lib/translations';
 import {
   type AttendanceStatus,
   type RsvpRecord,
@@ -27,11 +29,21 @@ interface YesNoToggleProps {
   idPrefix: string;
   label: string;
   sublabel: string;
+  yesLabel: string;
+  noLabel: string;
   value: boolean;
   onChange: (next: boolean) => void;
 }
 
-function YesNoToggle({ idPrefix, label, sublabel, value, onChange }: YesNoToggleProps) {
+function YesNoToggle({
+  idPrefix,
+  label,
+  sublabel,
+  yesLabel,
+  noLabel,
+  value,
+  onChange,
+}: YesNoToggleProps) {
   return (
     <div className="border border-zinc-200 bg-[#FAFAF8] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
@@ -53,7 +65,7 @@ function YesNoToggle({ idPrefix, label, sublabel, value, onChange }: YesNoToggle
             value ? 'bg-[#244033] text-white' : 'text-zinc-700 hover:bg-zinc-50'
           }`}
         >
-          Ja
+          {yesLabel}
         </button>
         <button
           id={`${idPrefix}-no`}
@@ -65,7 +77,7 @@ function YesNoToggle({ idPrefix, label, sublabel, value, onChange }: YesNoToggle
             !value ? 'bg-zinc-900 text-white' : 'text-zinc-700 hover:bg-zinc-50'
           }`}
         >
-          Nein
+          {noLabel}
         </button>
       </div>
     </div>
@@ -79,6 +91,7 @@ export function RsvpSection({
   onSignIn,
   onSignOut,
 }: RsvpSectionProps) {
+  const { language, copy } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [existingRsvp, setExistingRsvp] = useState<RsvpRecord | null>(null);
@@ -127,7 +140,10 @@ export function RsvpSection({
           setStayAug27(Boolean(record.stayAug27));
           setStayAug28(Boolean(record.stayAug28));
           setAdultCount(
-            Math.min(VALIDATION_LIMITS.adultCountMax, Math.max(0, record.adultCount ?? record.guestCount ?? 1)),
+            Math.min(
+              VALIDATION_LIMITS.adultCountMax,
+              Math.max(0, record.adultCount ?? record.guestCount ?? 1),
+            ),
           );
           setChildCount(
             Math.min(VALIDATION_LIMITS.childCountMax, Math.max(0, record.childCount ?? 0)),
@@ -156,6 +172,14 @@ export function RsvpSection({
   }, [authReady, user]);
 
   const totalGuests = attendance === 'attending' ? adultCount + childCount : 0;
+
+  const rsvpDeadline = getLocalizedConfigField('rsvpDeadline', config, language, copy);
+  const deadlineDisplay =
+    language === 'de'
+      ? /vorzugsweise/i.test(rsvpDeadline)
+        ? rsvpDeadline
+        : `vorzugsweise bis ${rsvpDeadline}`
+      : rsvpDeadline;
 
   const buildMailtoHref = () => {
     const subject =
@@ -198,8 +222,7 @@ export function RsvpSection({
         sent: false,
         guestConfirmationSent: false,
         notConfigured: true,
-        errorText:
-          'Der automatische E-Mail-Versand (inkl. Bestätigungs-E-Mail an den Gast) ist noch nicht mit dem Google-Script verbunden.',
+        errorText: copy.rsvp.mailUnavailableFallback,
       };
     }
 
@@ -246,7 +269,7 @@ export function RsvpSection({
             sent: false,
             guestConfirmationSent: false,
             notConfigured: false,
-            errorText: `Unerwartete Antwort vom E-Mail-Dienst (HTTP ${response.status}). Bitte prüfe „Ausführungen“ in Google Apps Script.`,
+            errorText: `${copy.rsvp.mailUnavailableFallback} (HTTP ${response.status})`,
           };
         }
       }
@@ -263,17 +286,14 @@ export function RsvpSection({
         sent: false,
         guestConfirmationSent: false,
         notConfigured: false,
-        errorText: data.error || `E-Mail konnte gerade nicht automatisch zugestellt werden (HTTP ${response.status}).`,
+        errorText: data.error || `${copy.rsvp.mailUnavailableFallback} (HTTP ${response.status})`,
       };
-    } catch (err) {
-      const isTimeout = err instanceof Error && err.name === 'AbortError';
+    } catch {
       return {
         sent: false,
         guestConfirmationSent: false,
         notConfigured: false,
-        errorText: isTimeout
-          ? 'Der E-Mail-Dienst hat zu lange gebraucht (Zeitüberschreitung). Bitte prüfe ggf. dein Postfach oder nutze den E-Mail-Button.'
-          : 'Keine Verbindung zum E-Mail-Dienst.',
+        errorText: copy.rsvp.mailUnavailableFallback,
       };
     } finally {
       window.clearTimeout(timeoutId);
@@ -287,7 +307,7 @@ export function RsvpSection({
     if (!trimmedName || !trimmedEmail) {
       setStatusMessage({
         type: 'error',
-        text: 'Bitte gib deinen Vor- und Nachnamen sowie deine E-Mail-Adresse ein.',
+        text: copy.common.nameAndEmailRequired,
       });
       return;
     }
@@ -295,7 +315,7 @@ export function RsvpSection({
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
       setStatusMessage({
         type: 'error',
-        text: 'Bitte gib eine gültige E-Mail-Adresse ein (z. B. name@beispiel.de).',
+        text: copy.common.invalidEmail,
       });
       return;
     }
@@ -303,7 +323,7 @@ export function RsvpSection({
     if (attendance === 'attending' && adultCount + childCount < 1) {
       setStatusMessage({
         type: 'error',
-        text: 'Bitte gib mindestens 1 Person (Erwachsene oder Kinder) an.',
+        text: copy.rsvp.errMinPerson,
       });
       return;
     }
@@ -339,7 +359,7 @@ export function RsvpSection({
         }
         savedInDb = true;
       } catch (dbErr) {
-        dbError = dbErr instanceof Error ? dbErr.message : 'App-Speicherung fehlgeschlagen.';
+        dbError = dbErr instanceof Error ? dbErr.message : copy.rsvp.saveFailedFallback;
         console.error('RSVP Firestore save failed (continuing with email):', dbErr);
       }
 
@@ -347,28 +367,28 @@ export function RsvpSection({
 
       if (emailResult.sent) {
         const guestConfirmNote = emailResult.guestConfirmationSent
-          ? ` Eine Bestätigung wurde außerdem an ${email.trim()} gesendet (bitte ggf. auch im Spam-Ordner nachsehen).`
-          : ` Hinweis: Die Bestätigungs-E-Mail an ${email.trim()} konnte nicht automatisch zugestellt werden${emailResult.guestError ? ` (${emailResult.guestError})` : ''}.`;
-        const dbNote = dbError ? ` (Hinweis: Gästelisten-Speicherung in der App übersprungen: ${dbError})` : '';
+          ? `${copy.rsvp.confirmSentPrefix} ${email.trim()} ${copy.rsvp.confirmSentSuffix}`
+          : `${copy.rsvp.confirmFailedPrefix} ${email.trim()}${emailResult.guestError ? ` (${emailResult.guestError})` : ''}.`;
+        const dbNote = dbError ? `${copy.rsvp.dbSkippedNotePrefix} ${dbError})` : '';
         setStatusMessage({
           type: emailResult.guestConfirmationSent && !dbError ? 'success' : 'warning',
           text:
             (attendance === 'attending'
-              ? `Vielen Dank! Deine Zusage wurde automatisch per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und in der Gästeliste gespeichert' : ''}.${guestConfirmNote}`
-              : `Vielen Dank für deine Rückmeldung! Sie wurde automatisch per E-Mail an ${RSVP_NOTIFICATION_EMAIL} gesendet${savedInDb ? ' und gespeichert' : ''}.${guestConfirmNote}`) +
+              ? `${copy.rsvp.sentAttendPrefix} ${RSVP_NOTIFICATION_EMAIL}${savedInDb ? copy.rsvp.sentDbAttendSuffix : ''}.${guestConfirmNote}`
+              : `${copy.rsvp.sentDeclinePrefix} ${RSVP_NOTIFICATION_EMAIL}${savedInDb ? copy.rsvp.sentDbDeclineSuffix : ''}.${guestConfirmNote}`) +
             dbNote,
         });
       } else {
         setStatusMessage({
           type: 'warning',
-          text: `${savedInDb ? 'Deine Rückmeldung wurde in der App gespeichert. ' : ''}${emailResult.errorText ?? 'Automatischer E-Mail-Versand derzeit nicht erreichbar.'} Du kannst sie direkt über dein E-Mail-Programm senden:`,
+          text: `${savedInDb ? copy.rsvp.savedDbOnlyPrefix : ''}${emailResult.errorText ?? copy.rsvp.mailUnavailableFallback}${copy.rsvp.sendViaMailSuffix}`,
           mailtoHref,
         });
       }
     } catch (err) {
       setStatusMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Speichern fehlgeschlagen.',
+        text: err instanceof Error ? err.message : copy.rsvp.saveFailedFallback,
         mailtoHref,
       });
     } finally {
@@ -385,12 +405,12 @@ export function RsvpSection({
       setExistingRsvp(null);
       setStatusMessage({
         type: 'success',
-        text: 'Deine gespeicherte Rückmeldung wurde entfernt.',
+        text: copy.rsvp.withdrawSuccess,
       });
     } catch (err) {
       setStatusMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Löschen fehlgeschlagen.',
+        text: err instanceof Error ? err.message : copy.rsvp.withdrawFailedFallback,
       });
     } finally {
       setSaving(false);
@@ -405,35 +425,21 @@ export function RsvpSection({
           <div className="lg:col-span-5 space-y-6">
             <div>
               <p className="text-xs text-zinc-500 tracking-wide mb-3">
-                Rückmeldung · Zusage{' '}
-                {/vorzugsweise/i.test(config.rsvpDeadline)
-                  ? config.rsvpDeadline
-                  : `vorzugsweise bis ${config.rsvpDeadline}`}
+                {copy.rsvp.eyebrowPrefix} {deadlineDisplay}
               </p>
               <h2 className="font-serif text-3xl lg:text-4xl font-medium text-zinc-900 leading-tight mb-4">
-                Seid ihr dabei?
+                {copy.rsvp.title}
               </h2>
               <p className="text-sm text-zinc-600 leading-relaxed max-w-[44ch]">
-                Bitte gebt uns eure Zusage{' '}
-                {/vorzugsweise/i.test(config.rsvpDeadline)
-                  ? config.rsvpDeadline
-                  : `vorzugsweise bis ${config.rsvpDeadline}`}{' '}
-                kurz über das Formular bekannt — mit wie vielen Erwachsenen und Kindern ihr kommt
-                und an welchen Nächten (27. oder 28. August) ihr eine Übernachtung benötigt. Eure
-                Antwort wird automatisch an{' '}
+                {copy.rsvp.introBeforeDeadline} {deadlineDisplay} {copy.rsvp.introMiddle}{' '}
                 <span className="font-medium text-zinc-900">{RSVP_NOTIFICATION_EMAIL}</span>{' '}
-                geschickt — und ihr erhaltet eine Bestätigungs-E-Mail an eure angegebene Adresse.
+                {copy.rsvp.introAfterEmail}
               </p>
             </div>
 
             <div className="border-t border-zinc-200 pt-6 space-y-3 text-sm text-zinc-700">
-              <p className="text-xs text-zinc-500">Direkt &amp; unkompliziert</p>
-              <p className="leading-relaxed">
-                Ihr könnt das Formular direkt ohne Anmeldung ausfüllen und absenden — eure
-                Rückmeldung wird automatisch per E-Mail geschickt und in unserer Gästeliste
-                gespeichert. Wenn ihr eure Zusage später selbst bearbeiten oder zurückziehen
-                möchtet, könnt ihr euch optional mit Google anmelden.
-              </p>
+              <p className="text-xs text-zinc-500">{copy.rsvp.directTitle}</p>
+              <p className="leading-relaxed">{copy.rsvp.directBody}</p>
             </div>
           </div>
 
@@ -441,7 +447,7 @@ export function RsvpSection({
           <div className="lg:col-span-7 bg-white border border-zinc-200 p-8 lg:p-10">
             {loading ? (
               <div className="py-12 text-center text-sm text-zinc-500">
-                Rückmeldestatus wird geladen…
+                {copy.rsvp.loadingStatus}
               </div>
             ) : (
               <form onSubmit={handleSubmit} noValidate className="space-y-6">
@@ -449,7 +455,7 @@ export function RsvpSection({
                   {user ? (
                     <>
                       <div>
-                        <p className="text-xs text-zinc-500">Angemeldet als</p>
+                        <p className="text-xs text-zinc-500">{copy.common.signedInAs}</p>
                         <p className="text-sm font-medium text-zinc-900">{user.email}</p>
                       </div>
                       <button
@@ -458,13 +464,15 @@ export function RsvpSection({
                         className="inline-flex items-center gap-1.5 text-xs text-zinc-600 hover:text-zinc-900 underline underline-offset-4 whitespace-nowrap shrink-0"
                       >
                         <LogOut className="w-3.5 h-3.5" />
-                        <span>Abmelden</span>
+                        <span>{copy.common.signOut}</span>
                       </button>
                     </>
                   ) : (
                     <>
                       <p className="text-xs text-zinc-500">
-                        Wird direkt an <span className="text-zinc-800">{RSVP_NOTIFICATION_EMAIL}</span> gesendet
+                        {copy.rsvp.directSendBefore}{' '}
+                        <span className="text-zinc-800">{RSVP_NOTIFICATION_EMAIL}</span>
+                        {copy.rsvp.directSendAfter ? ` ${copy.rsvp.directSendAfter}` : ''}
                       </p>
                       {authReady && (
                         <button
@@ -473,7 +481,7 @@ export function RsvpSection({
                           className="inline-flex items-center gap-1.5 text-xs text-[#244033] hover:text-[#1a3026] underline underline-offset-4 whitespace-nowrap shrink-0"
                         >
                           <LogIn className="w-3.5 h-3.5" />
-                          <span>Optional mit Google anmelden</span>
+                          <span>{copy.rsvp.optionalGoogleSignIn}</span>
                         </button>
                       )}
                     </>
@@ -489,14 +497,14 @@ export function RsvpSection({
                     )}
                     <div className="text-sm">
                       <p className="font-medium text-zinc-900">
-                        Aktueller Status:{' '}
+                        {copy.rsvp.currentStatusLabel}{' '}
                         {existingRsvp.attendance === 'attending'
-                          ? `Zugesagt (${existingRsvp.adultCount ?? existingRsvp.guestCount} Erw.${existingRsvp.childCount ? `, ${existingRsvp.childCount} Ki.` : ''})`
-                          : 'Leider abgesagt'}
+                          ? `${copy.rsvp.statusAttendingPrefix} (${existingRsvp.adultCount ?? existingRsvp.guestCount} ${copy.rsvp.adultsShort}${existingRsvp.childCount ? `, ${existingRsvp.childCount} ${copy.rsvp.childrenShort}` : ''})`
+                          : copy.rsvp.statusDeclined}
                       </p>
                       {existingRsvp.tableAssignment && (
                         <p className="text-xs text-zinc-600 mt-1">
-                          Tischzuweisung: {existingRsvp.tableAssignment}
+                          {copy.rsvp.tableAssignmentPrefix} {existingRsvp.tableAssignment}
                         </p>
                       )}
                     </div>
@@ -506,7 +514,7 @@ export function RsvpSection({
                 {/* Attendance Toggle */}
                 <div>
                   <label className="block text-xs font-medium text-zinc-700 mb-2">
-                    Teilnahme
+                    {copy.rsvp.attendanceLabel}
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button
@@ -518,7 +526,7 @@ export function RsvpSection({
                           : 'border-zinc-300 bg-white text-zinc-700 hover:border-zinc-400'
                       }`}
                     >
-                      Wir sagen herzlich zu
+                      {copy.rsvp.attendYes}
                     </button>
                     <button
                       type="button"
@@ -529,7 +537,7 @@ export function RsvpSection({
                           : 'border-zinc-300 bg-white text-zinc-700 hover:border-zinc-400'
                       }`}
                     >
-                      Leider verhindert
+                      {copy.rsvp.attendNo}
                     </button>
                   </div>
                 </div>
@@ -541,7 +549,7 @@ export function RsvpSection({
                       htmlFor="rsvp-name"
                       className="block text-xs font-medium text-zinc-700 mb-1.5"
                     >
-                      Vor- und Nachname *
+                      {copy.rsvp.nameLabel}
                     </label>
                     <input
                       id="rsvp-name"
@@ -550,7 +558,7 @@ export function RsvpSection({
                       maxLength={VALIDATION_LIMITS.guestNameMax}
                       value={guestName}
                       onChange={(e) => setGuestName(e.target.value)}
-                      placeholder="z. B. Clara & Maximilian Becker"
+                      placeholder={copy.common.fullNamePlaceholder}
                       className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                     />
                   </div>
@@ -560,7 +568,7 @@ export function RsvpSection({
                       htmlFor="rsvp-email"
                       className="block text-xs font-medium text-zinc-700 mb-1.5"
                     >
-                      E-Mail für Rückfragen *
+                      {copy.rsvp.emailLabel}
                     </label>
                     <input
                       id="rsvp-email"
@@ -569,7 +577,7 @@ export function RsvpSection({
                       maxLength={VALIDATION_LIMITS.emailMax}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@beispiel.de"
+                      placeholder={copy.common.emailPlaceholder}
                       className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                     />
                   </div>
@@ -584,7 +592,7 @@ export function RsvpSection({
                           htmlFor="rsvp-adults"
                           className="block text-xs font-medium text-zinc-700 mb-1.5"
                         >
-                          Anzahl Erwachsene *
+                          {copy.rsvp.adultsLabel}
                         </label>
                         <select
                           id="rsvp-adults"
@@ -594,7 +602,7 @@ export function RsvpSection({
                         >
                           {[0, 1, 2, 3, 4].map((n) => (
                             <option key={n} value={n}>
-                              {n} {n === 1 ? 'Erwachsener' : 'Erwachsene'}
+                              {n} {n === 1 ? copy.common.adult : copy.common.adults}
                             </option>
                           ))}
                         </select>
@@ -605,7 +613,7 @@ export function RsvpSection({
                           htmlFor="rsvp-children"
                           className="block text-xs font-medium text-zinc-700 mb-1.5"
                         >
-                          Anzahl Kinder
+                          {copy.rsvp.childrenLabel}
                         </label>
                         <select
                           id="rsvp-children"
@@ -615,7 +623,7 @@ export function RsvpSection({
                         >
                           {[0, 1, 2, 3, 4].map((n) => (
                             <option key={n} value={n}>
-                              {n} {n === 1 ? 'Kind' : 'Kinder'}
+                              {n} {n === 1 ? copy.common.child : copy.common.children}
                             </option>
                           ))}
                         </select>
@@ -624,18 +632,22 @@ export function RsvpSection({
 
                     {/* Overnight Stay Ja / Nein per Date */}
                     <div className="space-y-2.5">
-                      <p className="text-xs font-medium text-zinc-700">Übernachtung</p>
+                      <p className="text-xs font-medium text-zinc-700">{copy.rsvp.stayTitle}</p>
                       <YesNoToggle
                         idPrefix="stay-27"
-                        label="Übernachtung am 27. August 2027"
-                        sublabel="Freitag auf Samstag"
+                        label={copy.rsvp.stay27Label}
+                        sublabel={copy.rsvp.stay27Sub}
+                        yesLabel={copy.common.yes}
+                        noLabel={copy.common.no}
                         value={stayAug27}
                         onChange={setStayAug27}
                       />
                       <YesNoToggle
                         idPrefix="stay-28"
-                        label="Übernachtung am 28. August 2027"
-                        sublabel="Samstag auf Sonntag"
+                        label={copy.rsvp.stay28Label}
+                        sublabel={copy.rsvp.stay28Sub}
+                        yesLabel={copy.common.yes}
+                        noLabel={copy.common.no}
                         value={stayAug28}
                         onChange={setStayAug28}
                       />
@@ -646,7 +658,7 @@ export function RsvpSection({
                         htmlFor="rsvp-companions"
                         className="block text-xs font-medium text-zinc-700 mb-1.5"
                       >
-                        Namen der Begleitpersonen / Kinder (optional)
+                        {copy.rsvp.companionsLabel}
                       </label>
                       <input
                         id="rsvp-companions"
@@ -654,7 +666,7 @@ export function RsvpSection({
                         maxLength={VALIDATION_LIMITS.companionNamesMax}
                         value={companionNames}
                         onChange={(e) => setCompanionNames(e.target.value)}
-                        placeholder="Falls mehr als 1 Person"
+                        placeholder={copy.rsvp.companionsPlaceholder}
                         className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                       />
                     </div>
@@ -664,7 +676,7 @@ export function RsvpSection({
                         htmlFor="rsvp-dietary"
                         className="block text-xs font-medium text-zinc-700 mb-1.5"
                       >
-                        Allergien &amp; Hinweise
+                        {copy.rsvp.dietaryLabel}
                       </label>
                       <input
                         id="rsvp-dietary"
@@ -672,7 +684,7 @@ export function RsvpSection({
                         maxLength={VALIDATION_LIMITS.dietaryNotesMax}
                         value={dietaryNotes}
                         onChange={(e) => setDietaryNotes(e.target.value)}
-                        placeholder="z. B. Laktosefrei, Kinderbett"
+                        placeholder={copy.rsvp.dietaryPlaceholder}
                         className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                       />
                     </div>
@@ -684,7 +696,7 @@ export function RsvpSection({
                     htmlFor="rsvp-notes"
                     className="block text-xs font-medium text-zinc-700 mb-1.5"
                   >
-                    Persönliche Nachricht an das Brautpaar
+                    {copy.rsvp.notesLabel}
                   </label>
                   <textarea
                     id="rsvp-notes"
@@ -692,7 +704,7 @@ export function RsvpSection({
                     maxLength={VALIDATION_LIMITS.notesMax}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Optionaler Hinweis oder persönliche Worte…"
+                    placeholder={copy.rsvp.notesPlaceholder}
                     className="w-full px-3.5 py-2.5 border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:border-[#244033]"
                   />
                 </div>
@@ -716,7 +728,7 @@ export function RsvpSection({
                         className="inline-flex items-center gap-2 px-4 py-2 bg-[#244033] text-white text-xs font-medium hover:bg-[#1a3026] transition-colors"
                       >
                         <Mail className="w-3.5 h-3.5" />
-                        <span>Per E-Mail-App senden</span>
+                        <span>{copy.rsvp.openMailAppCta}</span>
                       </a>
                     )}
                   </div>
@@ -731,20 +743,18 @@ export function RsvpSection({
                     <Send className="w-4 h-4" />
                     <span>
                       {saving
-                        ? 'Wird gesendet…'
+                        ? copy.common.sending
                         : attendance === 'declined'
                           ? existingRsvp
-                            ? 'Absage aktualisieren'
-                            : 'Rückmeldung absenden'
+                            ? copy.rsvp.submitDeclineUpdate
+                            : copy.rsvp.submitDeclineNew
                           : existingRsvp
-                            ? 'Zusage aktualisieren'
-                            : 'Zusagen'}
+                            ? copy.rsvp.submitAttendUpdate
+                            : copy.rsvp.submitAttendNew}
                     </span>
                   </button>
                   {saving && (
-                    <span className="text-xs text-zinc-500">
-                      E-Mails werden versendet, bitte kurz warten…
-                    </span>
+                    <span className="text-xs text-zinc-500">{copy.common.emailsSendingWait}</span>
                   )}
 
                   {user && existingRsvp && (
@@ -755,7 +765,7 @@ export function RsvpSection({
                       className="inline-flex items-center gap-1.5 px-3 py-2 text-xs text-zinc-600 hover:text-red-700 transition-colors whitespace-nowrap shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Rückmeldung zurückziehen</span>
+                      <span>{copy.rsvp.withdrawCta}</span>
                     </button>
                   )}
                 </div>
